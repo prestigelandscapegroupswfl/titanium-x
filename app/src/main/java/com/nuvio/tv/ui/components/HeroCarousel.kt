@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -285,7 +286,7 @@ private fun HeroCarouselSlide(
         item.logo?.let {
             ImageRequest.Builder(context)
                 .data(it)
-                .crossfade(true)
+                .crossfade(!UiEffects.lightMode.value)
                 .size(width = logoRequestWidthPx, height = logoRequestHeightPx)
                 .build()
         }

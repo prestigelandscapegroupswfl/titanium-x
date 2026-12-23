@@ -1,10 +1,24 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.UiEffects
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.nuvio.tv.core.util.endsAtLabel
 import com.nuvio.tv.core.util.formatRuntimeMinutes
+import com.nuvio.tv.core.util.isEpisodeReleaseAired
+import com.nuvio.tv.core.util.parseEpisodeReleaseInstant
+import com.nuvio.tv.core.util.parseRuntimeMinutes
+import com.nuvio.tv.ui.util.releaseDayText
+import com.nuvio.tv.ui.util.upcomingEpisodeDayText
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -16,7 +30,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +40,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,9 +48,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
@@ -73,7 +89,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import android.util.Log
 import com.nuvio.tv.R
 import com.nuvio.tv.core.tracking.TrackingRatingState
 import com.nuvio.tv.domain.model.ContentType
@@ -83,14 +98,19 @@ import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.NextToWatch
 import com.nuvio.tv.domain.model.isSeriesWithWatchableEpisodes
 import com.nuvio.tv.domain.model.isWatchedAsOneItem
+import com.nuvio.tv.ui.components.HeroAgeRatingStatusBadges
 import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
 import com.nuvio.tv.ui.components.MDBListRatingsRow
+import com.nuvio.tv.ui.components.availableRatingProviders
+import com.nuvio.tv.ui.components.heroAgeRatingBadgeText
+import com.nuvio.tv.ui.components.rememberHeroStatusBadgeText
 import com.nuvio.tv.ui.components.SynopsisDescription
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.platform.LocalConfiguration
@@ -102,9 +122,12 @@ import com.nuvio.tv.ui.util.localizedGenreLabel
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
+import java.time.Instant
+import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
-private const val MAX_VISIBLE_HERO_GENRES = 6
+private const val MAX_VISIBLE_HERO_GENRES = 2
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -142,7 +165,10 @@ fun HeroContentSection(
     onHeroActionFocused: () -> Unit = {},
     onPlayFocusRestored: () -> Unit = {},
     onShowFullDescription: () -> Unit = {},
-    onTruncationChanged: (Boolean) -> Unit = {}
+    onTruncationChanged: (Boolean) -> Unit = {},
+    onChangeArtwork: (() -> Unit)? = null,
+    /** What Play opens, for the "ends at" time; null for a film. */
+    playVideo: Video? = null
 ) {
     val context = LocalContext.current
     val isSeriesApi = remember(meta.apiType) {
@@ -155,7 +181,7 @@ fun HeroContentSection(
         meta.logo?.let { logo ->
             ImageRequest.Builder(context)
                 .data(logo)
-                .crossfade(true)
+                .crossfade(!UiEffects.lightMode.value)
                 .build()
         }
     }
@@ -220,7 +246,8 @@ fun HeroContentSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(heroHeight),
+            // At least the hero height; an opened synopsis makes it taller instead of being cut at the top.
+            .heightIn(min = heroHeight),
         verticalArrangement = Arrangement.Bottom
     ) {
         Column(
@@ -256,7 +283,7 @@ fun HeroContentSection(
                 ) {
                     Text(
                         text = meta.name,
-                        style = MaterialTheme.typography.displayMedium,
+                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = NuvioTheme.colors.TextPrimary,
                         modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
                     )
@@ -293,12 +320,63 @@ fun HeroContentSection(
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
                 ) {
+                    if (isPlayEnabled && hasResumeLine(nextToWatch)) {
+                        HeroResumeLine(nextToWatch)
+                    } else {
+                        HeroNextEpisodeLine(meta)
+                        HeroMovieReleaseLine(meta)
+                    }
+                    // Only Play shows at first; Right on it unfolds the other actions (library,
+                    // watched, artwork...), and they fold away again once focus leaves the row.
+                    var actionsRevealed by remember { mutableStateOf(false) }
+                    var focusFirstAction by remember { mutableStateOf(false) }
+                    val firstActionRequester = remember { FocusRequester() }
+                    var actionsRowHasFocus by remember { mutableStateOf(false) }
+                    // Stepping between the action buttons drops the row's focus for an instant;
+                    // only a loss that lasts past a couple of frames means focus really left.
+                    LaunchedEffect(actionsRevealed, actionsRowHasFocus, focusFirstAction) {
+                        if (actionsRevealed && !actionsRowHasFocus && !focusFirstAction) {
+                            withFrameNanos { }
+                            withFrameNanos { }
+                            actionsRevealed = false
+                        }
+                    }
+                    LaunchedEffect(focusFirstAction) {
+                        if (focusFirstAction) {
+                            firstActionRequester.requestFocusAfterFrames()
+                            focusFirstAction = false
+                        }
+                    }
                     Row(
+                        modifier = Modifier
+                            // Play is ~46dp tall, the action buttons 48dp: without a floor the row
+                            // grew 2dp on unfolding and the hero's animateContentSize bounced
+                            // everything below it.
+                            .heightIn(min = NuvioTheme.spacing.xxxl)
+                            .onFocusChanged { actionsRowHasFocus = it.hasFocus }
+                            .onPreviewKeyEvent { event ->
+                                if (!actionsRevealed &&
+                                    event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown &&
+                                    event.key == androidx.compose.ui.input.key.Key.DirectionRight
+                                ) {
+                                    actionsRevealed = true
+                                    focusFirstAction = true
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Back on Play (Left from the actions) folds them away again.
+                        Box(
+                            modifier = Modifier.onFocusChanged {
+                                if (it.hasFocus && actionsRevealed && !focusFirstAction) actionsRevealed = false
+                            }
+                        ) {
                         PlayButton(
-                            text = if (isPlayEnabled) nextToWatch?.displayText else stringResource(R.string.playback_unavailable),
+                            text = if (isPlayEnabled) playButtonText(nextToWatch, isMovieWatched) else stringResource(R.string.playback_unavailable),
                             enabled = isPlayEnabled,
                             onClick = onPlayClick,
                             onLongPress = onPlayLongPress,
@@ -309,8 +387,30 @@ fun HeroContentSection(
                                 onPlayFocusRestored()
                             }
                         )
+                        }
 
+                        if (!actionsRevealed) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.45f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = actionsRevealed,
+                            // clip = false: the first action takes focus mid-unfold, and its focus
+                            // scale and ring would be cut square until the unfold ends.
+                            enter = fadeIn(tween(180)) + expandHorizontally(tween(220), expandFrom = Alignment.Start, clip = false),
+                            exit = fadeOut(tween(140)) + shrinkHorizontally(tween(180), shrinkTowards = Alignment.Start, clip = false)
+                        ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                         ActionIconButton(
+                            focusRequester = firstActionRequester,
                             icon = if (isInLibrary) Icons.Default.Bookmark else null,
                             painter = if (!isInLibrary) {
                                 libraryAddPainter
@@ -373,39 +473,67 @@ fun HeroContentSection(
                                 onFocused = onHeroActionFocused
                             )
                         }
+
+                        if (onChangeArtwork != null) {
+                            ActionIconButton(
+                                icon = Icons.Default.Wallpaper,
+                                contentDescription = stringResource(R.string.artwork_change),
+                                onClick = onChangeArtwork,
+                                onFocused = onHeroActionFocused
+                            )
+                        }
+                        }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
 
-                    // Director/Writer line above description
-                    if (!creditLine.isNullOrBlank()) {
-                        Text(
-                            text = creditLine,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                textDirection = creditLine.contentTextDirection()
-                            ),
-                            color = NuvioTheme.extendedColors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(0.6f)
-                        )
+                    // Director/Writer line and ratings share one row, so the plot
+                    // isn't pushed down by two stacked lines of small print.
+                    val hasCreditLine = !creditLine.isNullOrBlank()
+                    val hasMdbRatings = mdbListRatings != null &&
+                        availableRatingProviders(mdbListRatings, mdbListRatingOrder).isNotEmpty()
+                    if (hasCreditLine || hasMdbRatings) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(0.72f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                        ) {
+                            if (hasCreditLine) {
+                                Text(
+                                    text = creditLine.orEmpty(),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        textDirection = creditLine.orEmpty().contentTextDirection()
+                                    ),
+                                    color = NuvioTheme.extendedColors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                            if (hasMdbRatings) {
+                                MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder)
+                            }
+                        }
                         Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
                     }
 
-                    if (mdbListRatings?.isEmpty() == false) {
-                        MDBListRatingsRow(ratings = mdbListRatings, order = mdbListRatingOrder)
-                        Spacer(modifier = Modifier.height(14.dp))
+                    val detailDescriptionLength by com.nuvio.tv.core.layout.DescriptionLengths.detail.collectAsState()
+                    val synopsisLines = detailDescriptionLength.detailLines
+                    val synopsisText = meta.description?.takeIf { synopsisLines > 0 }
+                    if (synopsisText == null) {
+                        LaunchedEffect(Unit) { onTruncationChanged(false) }
                     }
-
-                    meta.description?.let { description ->
+                    synopsisText?.let { description ->
                         SynopsisDescription(
                             description = description,
                             onShowFullDescription = onShowFullDescription,
+                            maxLines = synopsisLines,
                             upFocusRequester = playButtonFocusRequester,
                             onFocused = onHeroActionFocused,
                             onTruncationChanged = onTruncationChanged,
                             modifier = Modifier
-                                .fillMaxWidth(0.6f)
+                                .fillMaxWidth(0.5f)
                                 .padding(bottom = NuvioTheme.spacing.md)
                         )
                     }
@@ -414,7 +542,8 @@ fun HeroContentSection(
                         meta = meta,
                         hideImdbRating = hideMetaInfoImdb,
                         showFullReleaseDate = showFullReleaseDate,
-                        tmdbRating = tmdbRating
+                        tmdbRating = tmdbRating,
+                        endsAtText = if (isPlayEnabled) rememberEndsAtText(meta, playVideo, nextToWatch) else null
                     )
                 }
             }
@@ -502,10 +631,11 @@ internal fun PlayButton(
                 }
             ),
         colors = ButtonDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color.White,
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White,
-            contentColor = androidx.compose.ui.graphics.Color.Black,
-            focusedContentColor = androidx.compose.ui.graphics.Color.Black
+            // Play takes the accent (the poster's colour when "accent from poster" is on).
+            containerColor = NuvioTheme.colors.Secondary,
+            focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
+            contentColor = NuvioTheme.colors.OnSecondary,
+            focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
         ),
         shape = ButtonDefaults.shape(
             shape = RoundedCornerShape(NuvioTheme.spacing.xxl)
@@ -701,7 +831,8 @@ private fun MetaInfoRow(
     meta: Meta,
     hideImdbRating: Boolean,
     showFullReleaseDate: Boolean = true,
-    tmdbRating: Float? = null
+    tmdbRating: Float? = null,
+    endsAtText: String? = null
 ) {
     val context = LocalContext.current
     val genresText = remember(meta.genres) {
@@ -729,72 +860,73 @@ private fun MetaInfoRow(
             .data(com.nuvio.tv.R.raw.mdblist_tmdb)
             .build()
     }
-    val ageRatingBadge = remember(meta.ageRating) {
-        meta.ageRating?.trim()?.takeIf { it.isNotBlank() }
-    }
-    val isSeries = meta.type == ContentType.SERIES || meta.type == ContentType.TV
-    val strStatusEnded = stringResource(if (isSeries) R.string.series_status_ended else R.string.movie_status_ended)
-    val strStatusContinuing = stringResource(if (isSeries) R.string.series_status_continuing else R.string.movie_status_continuing)
-    val strStatusCurrent = stringResource(if (isSeries) R.string.series_status_current else R.string.movie_status_current)
-    val strStatusCancelled = stringResource(if (isSeries) R.string.series_status_cancelled else R.string.movie_status_cancelled)
-    val strStatusReleased = stringResource(if (isSeries) R.string.series_status_released else R.string.movie_status_released)
-    val strStatusPlanned = stringResource(if (isSeries) R.string.series_status_planned else R.string.movie_status_planned)
-    val strStatusRumored = stringResource(if (isSeries) R.string.series_status_rumored else R.string.movie_status_rumored)
-    val strStatusInProduction = stringResource(if (isSeries) R.string.series_status_in_production else R.string.movie_status_in_production)
-    val strStatusPostProduction = stringResource(if (isSeries) R.string.series_status_post_production else R.string.movie_status_post_production)
-    val statusBadge = remember(meta.status, isSeries) {
-        when (meta.status?.trim()?.lowercase()) {
-            "ended" -> strStatusEnded.uppercase()
-            "continuing", "returning series" -> strStatusContinuing.uppercase()
-            "current" -> strStatusCurrent.uppercase()
-            "cancelled", "canceled" -> strStatusCancelled.uppercase()
-            "released" -> strStatusReleased.uppercase()
-            "planned" -> strStatusPlanned.uppercase()
-            "rumored" -> strStatusRumored.uppercase()
-            "in production" -> strStatusInProduction.uppercase()
-            "post production" -> strStatusPostProduction.uppercase()
-            else -> meta.status?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
-        }
-    }
-    Log.d("HeroBadge", "name=${meta.name} ageRating=${meta.ageRating} status=${meta.status} ageRatingBadge=$ageRatingBadge statusBadge=$statusBadge")
-    val secondaryItems = remember(runtimeText, meta.country, meta.language) {
-        buildList<String> {
-            runtimeText?.takeIf { it.isNotBlank() }?.let { add(it) }
-            meta.country?.trim()?.takeIf { it.isNotBlank() }?.let { add(normalizeCountryLabel(it)) }
-            meta.language?.trim()?.takeIf { it.isNotBlank() }?.let { add(it.uppercase()) }
-        }
-    }
+    val ageRatingBadge = remember(meta.ageRating) { heroAgeRatingBadgeText(meta.ageRating) }
+    val statusBadge = rememberHeroStatusBadgeText(
+        status = meta.status,
+        isSeries = meta.type == ContentType.SERIES || meta.type == ContentType.TV
+    )
 
-    Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
-        // Primary row: Genres, Release, Ratings
+    // One line, in the same order as the home hero: network, year, runtime (and when it would
+    // end), genres, age rating, status, then the country and language codes.
+    Column {
         Row(
-            modifier = if (reserveImdbRatingHeight) Modifier.height(30.dp) else Modifier,
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (reserveImdbRatingHeight) Modifier.height(30.dp) else Modifier),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (meta.genres.isNotEmpty()) {
+            val networkLogo = remember(meta.networks) {
+                meta.networks.firstOrNull { !it.logo.isNullOrBlank() }?.let { it.badgeLogo ?: it.logo }
+            }
+            val provider = remember(meta.watchProviders) {
+                meta.watchProviders.firstOrNull { !it.logo.isNullOrBlank() }
+            }
+            if (networkLogo != null) {
+                com.nuvio.tv.ui.components.NetworkLogo(url = networkLogo, height = 18.dp, inline = true)
+            } else if (provider != null) {
+                com.nuvio.tv.ui.components.NetworkLogo(
+                    url = provider.logo.orEmpty(),
+                    height = 18.dp,
+                    asIcon = !provider.hasNetworkLogo,
+                    inline = true
+                )
+            }
+            val facts = remember(yearText, runtimeText, endsAtText, genresText) {
+                listOfNotNull(yearText, runtimeText, endsAtText, genresText).filter { it.isNotBlank() }
+            }
+            facts.forEachIndexed { index, fact ->
+                if (index > 0) MetaInfoDivider()
                 Text(
-                    text = genresText,
-                    modifier = Modifier.weight(1f, fill = false),
+                    text = fact,
+                    // Only the genres, the longest part, give way when the line is full.
+                    modifier = if (fact === genresText) Modifier.weight(1f, fill = false) else Modifier,
                     style = MaterialTheme.typography.labelLarge,
                     color = NuvioTheme.extendedColors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (yearText != null || shouldShowImdbRating || shouldShowTmdbRating) {
-                    MetaInfoDivider()
-                }
             }
-
-            yearText?.let { year ->
+            HeroAgeRatingStatusBadges(
+                ageRatingBadge = ageRatingBadge,
+                statusBadge = statusBadge,
+                textStyle = MaterialTheme.typography.labelMedium,
+                contentColor = NuvioTheme.colors.TextPrimary
+            )
+            val origin = remember(meta.country, meta.language) { originNote(meta) }
+            if (origin != null) {
+                if (facts.isNotEmpty() || ageRatingBadge != null || statusBadge != null) MetaInfoDivider()
                 Text(
-                    text = year,
+                    text = origin,
                     style = MaterialTheme.typography.labelLarge,
-                    color = NuvioTheme.extendedColors.textSecondary
+                    color = NuvioTheme.extendedColors.textSecondary,
+                    maxLines = 1
                 )
-                if (shouldShowImdbRating || shouldShowTmdbRating) {
-                    MetaInfoDivider()
-                }
+            }
+            if ((shouldShowImdbRating || shouldShowTmdbRating) &&
+                (facts.isNotEmpty() || ageRatingBadge != null || statusBadge != null || origin != null)
+            ) {
+                MetaInfoDivider()
             }
 
             imdbRating?.let { rating ->
@@ -837,122 +969,7 @@ private fun MetaInfoRow(
             }
         }
 
-        // Secondary row: Runtime, Age Rating, Status, Country, Language
-        if (ageRatingBadge != null || statusBadge != null || secondaryItems.isNotEmpty()) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (ageRatingBadge != null && statusBadge != null) {
-                    CombinedMetaBadge(
-                        leftText = ageRatingBadge,
-                        leftColor = NuvioTheme.colors.TextSecondary,
-                        rightText = statusBadge,
-                        rightColor = NuvioTheme.colors.TextPrimary
-                    )
-                } else {
-                    ageRatingBadge?.let { badge ->
-                        HeroMetaBadge(text = badge)
-                    }
-                    statusBadge?.let { badge ->
-                        HeroMetaBadge(
-                            text = badge,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
-                    }
-                }
-                if ((ageRatingBadge != null || statusBadge != null) && secondaryItems.isNotEmpty()) {
-                    MetaInfoDivider()
-                }
-                secondaryItems.forEachIndexed { index, value ->
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NuvioTheme.colors.TextPrimary
-                    )
-                    if (index < secondaryItems.lastIndex) {
-                        MetaInfoDivider()
-                    }
-                }
-            }
-        }
     }
-}
-
-@Composable
-private fun HeroMetaBadge(
-    text: String,
-    contentColor: Color = NuvioTheme.colors.TextSecondary
-) {
-    Box(
-        modifier = Modifier
-            .border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, contentColor.copy(alpha = 0.55f)),
-                shape = RoundedCornerShape(6.dp)
-            )
-            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun CombinedMetaBadge(
-    leftText: String,
-    leftColor: Color = NuvioTheme.colors.TextSecondary,
-    rightText: String,
-    rightColor: Color = NuvioTheme.colors.TextPrimary
-) {
-    val dividerColor = leftColor.copy(alpha = 0.55f)
-    Row(
-        modifier = Modifier
-            .border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, dividerColor),
-                shape = RoundedCornerShape(6.dp)
-            )
-            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-    ) {
-        Text(
-            text = leftText,
-            style = MaterialTheme.typography.labelMedium,
-            color = leftColor,
-            maxLines = 1
-        )
-        Box(
-            modifier = Modifier
-                .width(NuvioTheme.spacing.hairline)
-                .height(NuvioTheme.spacing.md)
-                .background(dividerColor)
-        )
-        Text(
-            text = rightText,
-            style = MaterialTheme.typography.labelMedium,
-            color = rightColor,
-            maxLines = 1
-        )
-    }
-}
-
-private fun normalizeCountryLabel(raw: String): String {
-    val displayLocale = Locale.getDefault()
-    return raw
-        .split(",")
-        .joinToString(", ") { part ->
-            val code = part.trim()
-            if (code.matches(Regex("[A-Za-z]{2}"))) {
-                Locale("", code).getDisplayCountry(displayLocale).takeIf { it.isNotBlank() } ?: code
-            } else {
-                code
-            }
-        }
 }
 
 private fun isSelectKey(keyCode: Int): Boolean {
@@ -1006,4 +1023,223 @@ private fun MetaInfoDivider() {
         style = MaterialTheme.typography.labelLarge,
         color = NuvioTheme.extendedColors.textTertiary
     )
+}
+
+
+/**
+ * "23:40'ta biter": when it would end if Play were pressed now. Counts what is left when resuming,
+ * otherwise the episode's (or film's) whole length. Null when the length is unknown or it is not out yet.
+ */
+@Composable
+private fun rememberEndsAtText(meta: Meta, playVideo: Video?, nextToWatch: NextToWatch?): String? {
+    val context = LocalContext.current
+    val lengthMs = remember(meta.runtime, meta.released, playVideo, nextToWatch) {
+        playLengthMs(meta, playVideo, nextToWatch)
+    } ?: return null
+    val format = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(60_000L - nowMs % 60_000L + 50L)
+        }
+    }
+    return remember(context, format, nowMs, lengthMs) {
+        endsAtLabel(context, format.format(Date(nowMs + lengthMs)))
+    }
+}
+
+private fun playLengthMs(meta: Meta, playVideo: Video?, nextToWatch: NextToWatch?): Long? {
+    val released = if (playVideo != null) playVideo.released else meta.released
+    if (playVideo?.available == false || isEpisodeReleaseAired(released) == false) return null
+    val totalMs = (playVideo?.runtime?.takeIf { it > 0 } ?: parseRuntimeMinutes(meta.runtime)?.takeIf { it > 0 })
+        ?.let { it * 60_000L }
+    val progress = nextToWatch?.takeIf { it.isResume }?.watchProgress?.takeIf { it.isInProgress() }
+        ?: return totalMs
+    return if (progress.duration > 0L) {
+        (progress.duration - progress.position).takeIf { it > 0L }
+    } else {
+        totalMs?.let { (it * (1f - progress.progressPercentage)).toLong() }
+    }
+}
+
+private fun hasResumeLine(nextToWatch: NextToWatch?): Boolean =
+    nextToWatch?.takeIf { it.isResume }?.watchProgress
+        ?.let { it.isInProgress() && it.progressPercentage > 0f } == true
+
+/** The soonest episode still to come; specials (season 0) do not count. */
+private fun nextAiringEpisode(meta: Meta): Video? =
+    meta.videos
+        .filter { it.season != 0 && isEpisodeReleaseAired(it.released) == false }
+        .minByOrNull { parseEpisodeReleaseInstant(it.released) ?: Instant.MAX }
+
+/** "S2 · B6 • Yeni Bölüm 24 Aralık Perşembe", in the resume line's place when there is nothing to resume. */
+@Composable
+private fun HeroNextEpisodeLine(meta: Meta) {
+    if (meta.type != ContentType.SERIES && meta.type != ContentType.TV) return
+    val context = LocalContext.current
+    val label = remember(meta.videos, context) {
+        nextAiringEpisode(meta)?.let { video ->
+            upcomingEpisodeDayText(context, video.released)?.let { day ->
+                val episode = if (video.season != null && video.episode != null) {
+                    context.getString(R.string.detail_resume_episode, video.season, video.episode)
+                } else null
+                listOfNotNull(episode, context.getString(R.string.detail_next_episode_airs, day)).joinToString(" • ")
+            }
+        }
+    } ?: return
+    Text(
+        text = label,
+        modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm),
+        style = MaterialTheme.typography.labelLarge,
+        color = NuvioTheme.colors.TextSecondary
+    )
+}
+
+/** The one release day of a film worth a line, see [releaseToShow]. */
+internal enum class MovieRelease { THEATRICAL, DIGITAL, PLATFORM }
+
+/**
+ * The next step still to come: cinemas, then to rent or buy at home, then on a streaming service.
+ * Once all are past, the day it came home, or to cinemas when that is all there is. A platform
+ * counts only until its day: after that its logo stands among the facts below. A film that comes
+ * home on a platform right away is the platform's until then. The days are yyyy-MM-dd.
+ */
+internal fun releaseToShow(theatrical: String?, digital: String?, platform: String?, today: String): MovieRelease? {
+    val days = listOfNotNull(
+        platform?.takeIf { it >= today }?.let { MovieRelease.PLATFORM to it },
+        digital?.let { MovieRelease.DIGITAL to it },
+        theatrical?.let { MovieRelease.THEATRICAL to it }
+    )
+    return (days.filter { it.second >= today }.minByOrNull { it.second } ?: days.firstOrNull())?.first
+}
+
+/**
+ * The platform's logo and "29 Aralık Salı", or "Dijital Çıkış: 6 Ekim 2026" when no platform
+ * is still to come, in the same place, for a film.
+ */
+@Composable
+private fun HeroMovieReleaseLine(meta: Meta) {
+    if (meta.type != ContentType.MOVIE) return
+    val context = LocalContext.current
+    val platform = meta.streamingPlatform
+    val release = remember(meta.theatricalReleaseDate, meta.digitalReleaseDate, platform, meta.streamingReleaseDate) {
+        releaseToShow(
+            theatrical = meta.theatricalReleaseDate,
+            digital = meta.digitalReleaseDate,
+            platform = meta.streamingReleaseDate.takeIf { platform != null },
+            today = java.time.LocalDate.now().toString()
+        )
+    } ?: return
+    val date = when (release) {
+        MovieRelease.THEATRICAL -> meta.theatricalReleaseDate
+        MovieRelease.DIGITAL -> meta.digitalReleaseDate
+        MovieRelease.PLATFORM -> meta.streamingReleaseDate
+    }
+    val day = remember(date, context) { releaseDayText(context, date) } ?: return
+    val label = when (release) {
+        MovieRelease.THEATRICAL -> stringResource(R.string.detail_theatrical_release, day)
+        MovieRelease.DIGITAL -> stringResource(R.string.detail_digital_release, day)
+        MovieRelease.PLATFORM -> "$platform: $day"
+    }
+    val logo = meta.streamingPlatformLogo.takeIf { release == MovieRelease.PLATFORM }
+    var logoFailed by remember(logo) { mutableStateOf(false) }
+    val showsLogo = logo != null && !logoFailed
+    Row(
+        modifier = Modifier
+            .padding(bottom = NuvioTheme.spacing.sm)
+            .clearAndSetSemantics { contentDescription = label },
+        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (logo != null && showsLogo) {
+            com.nuvio.tv.ui.components.NetworkLogo(url = logo, height = 18.dp, inline = true, onFailed = { logoFailed = true })
+        }
+        Text(
+            text = if (showsLogo) day else label,
+            style = MaterialTheme.typography.labelLarge,
+            color = NuvioTheme.colors.TextSecondary
+        )
+    }
+}
+
+/** "S2 · B5 • 18 dk kaldı" with a thin accent progress bar, shown above Play when resuming. */
+@Composable
+private fun HeroResumeLine(nextToWatch: NextToWatch?) {
+    val progress = nextToWatch?.takeIf { it.isResume }?.watchProgress ?: return
+    if (!progress.isInProgress()) return
+    val fraction = progress.progressPercentage
+    if (fraction <= 0f) return
+    val remainingMin = if (progress.duration > 0) {
+        ((progress.duration - progress.position).coerceAtLeast(0L) / 60_000L).toInt().coerceAtLeast(1)
+    } else null
+    val episodeLabel = if (progress.season != null && progress.episode != null) {
+        stringResource(R.string.detail_resume_episode, progress.season, progress.episode)
+    } else null
+    val remainingLabel = remainingMin?.let { stringResource(R.string.detail_resume_remaining, it) }
+        ?: stringResource(R.string.detail_resume_percent, (fraction * 100).toInt())
+    val label = listOfNotNull(episodeLabel, remainingLabel).joinToString(" • ")
+    Column(modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = NuvioTheme.colors.TextSecondary
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .width(220.dp)
+                .height(4.dp)
+                .background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(2.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                    .height(4.dp)
+                    .background(NuvioTheme.colors.Secondary, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+private const val MAX_ORIGIN_COUNTRIES = 3
+
+/** "US, GB • EN": always codes, and few of them, so a co-production does not fill the line. */
+private fun originNote(meta: Meta): String? {
+    val countries = meta.country.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_ORIGIN_COUNTRIES)
+        .joinToString(", ") { shortCode(it, COUNTRY_CODES) }
+    val language = meta.language?.trim().orEmpty().let { shortCode(it, LANGUAGE_CODES) }
+    return listOf(countries, language).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { null }
+}
+
+/** Some addons send English names instead of codes; an unknown name is kept as it is. */
+private fun shortCode(value: String, codesByName: Map<String, String>): String =
+    if (value.length <= 3) value.uppercase(Locale.ROOT) else codesByName[value.lowercase(Locale.ROOT)] ?: value
+
+private val COUNTRY_CODES: Map<String, String> by lazy {
+    Locale.getISOCountries().associateBy { Locale("", it).getDisplayCountry(Locale.ENGLISH).lowercase(Locale.ROOT) }
+}
+
+private val LANGUAGE_CODES: Map<String, String> by lazy {
+    Locale.getISOLanguages().associate {
+        Locale(it).getDisplayLanguage(Locale.ENGLISH).lowercase(Locale.ROOT) to it.uppercase(Locale.ROOT)
+    }
+}
+
+/**
+ * The Play button's text: "Watch again" once the film, or every episode of the show, is watched. A
+ * title that is partway through again keeps its Resume or Next text.
+ */
+@Composable
+internal fun playButtonText(nextToWatch: NextToWatch?, isWatched: Boolean): String? {
+    if (nextToWatch == null || !isWatched || nextToWatch.isResume || nextToWatch.isNextUp) {
+        return nextToWatch?.displayText
+    }
+    val season = nextToWatch.nextSeason
+    val episode = nextToWatch.nextEpisode
+    return if (season != null && episode != null) {
+        stringResource(R.string.detail_btn_watch_again_episode, season, episode)
+    } else {
+        stringResource(R.string.detail_btn_watch_again)
+    }
 }

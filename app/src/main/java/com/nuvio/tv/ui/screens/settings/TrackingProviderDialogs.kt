@@ -50,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -67,6 +67,7 @@ import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 
@@ -457,10 +458,6 @@ internal fun ConnectedTrackingAccountDialog(
         title = "",
         width = 720.dp,
         suppressFirstKeyUp = false,
-        containerBrush = brand.cardBrush(),
-        containerBorderColor = Color.White.copy(alpha = 0.2f),
-        containerBorderWidth = 0.5.dp,
-        containerCornerRadius = 24.dp,
         contentPadding = 20.dp,
         contentSpacing = 14.dp,
         backgroundContent = {
@@ -856,7 +853,7 @@ private fun TraktConnectedStatsStrip(
             stats?.moviesWatched?.toString() ?: "-",
             stats?.showsWatched?.toString() ?: "-",
             stats?.episodesWatched?.toString() ?: "-",
-            stats?.totalWatchedHours?.let { "${it}h" } ?: "-"
+            stats?.totalWatchedHours?.let { if (Locale.getDefault().language == "tr") "$it sa" else "${it}h" } ?: "-"
         )
     }
     val labels = listOf(
@@ -927,6 +924,14 @@ internal fun formatTrackingDuration(valueMs: Long): String {
     val hours = TimeUnit.SECONDS.toHours(totalSeconds) % 24
     val minutes = TimeUnit.SECONDS.toMinutes(totalSeconds) % 60
     val seconds = totalSeconds % 60
+    if (Locale.getDefault().language == "tr") {
+        return when {
+            days > 0 -> "$days gün $hours sa"
+            hours > 0 -> "$hours sa $minutes dk"
+            minutes > 0 -> "$minutes dk $seconds sn"
+            else -> "$seconds sn"
+        }
+    }
     return when {
         days > 0 -> "${days}d ${hours}h"
         hours > 0 -> "${hours}h ${minutes}m"

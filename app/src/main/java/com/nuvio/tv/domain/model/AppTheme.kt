@@ -13,5 +13,7 @@ enum class AppTheme(val displayName: String) {
     EMERALD("Emerald"),
     AMBER("Amber"),
     ROSE("Rose"),
-    WHITE("White")
+    WHITE("White"),
+    /** Follows the artwork in focus everywhere, keeping the last colour on screens without artwork. */
+    ACCENT("Accent")
 }

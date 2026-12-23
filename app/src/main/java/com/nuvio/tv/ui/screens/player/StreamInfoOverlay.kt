@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent
@@ -127,7 +128,7 @@ private fun StreamInfoContent(data: StreamInfoData) {
                 val addonLogoRequest = remember(context, data.addonLogo) {
                     ImageRequest.Builder(context)
                         .data(data.addonLogo)
-                        .crossfade(true)
+                        .crossfade(!UiEffects.lightMode.value)
                         .build()
                 }
                 AsyncImage(
@@ -308,7 +309,7 @@ private fun InfoItem(label: String, value: String?, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun formatFileSize(bytes: Long): String {
+internal fun formatFileSize(bytes: Long): String {
     return when {
         bytes >= 1_073_741_824L -> stringResource(R.string.unit_size_gb, "%.1f".format(bytes / 1_073_741_824.0))
         bytes >= 1_048_576L -> stringResource(R.string.unit_size_mb, "%.1f".format(bytes / 1_048_576.0))
@@ -317,7 +318,7 @@ private fun formatFileSize(bytes: Long): String {
     }
 }
 
-private fun formatBitrate(bps: Int): String {
+internal fun formatBitrate(bps: Int): String {
     return when {
         bps >= 1_000_000 -> "%.1f Mbps".format(bps / 1_000_000.0)
         bps >= 1_000 -> "%.0f kbps".format(bps / 1_000.0)
@@ -325,9 +326,13 @@ private fun formatBitrate(bps: Int): String {
     }
 }
 
-internal fun formatResolution(width: Int, height: Int): String {
+internal fun formatResolution(width: Int, height: Int): String =
+    "$width × $height (${resolutionLabel(width, height)})"
+
+/** "4K", "1080p"... */
+internal fun resolutionLabel(width: Int, height: Int): String {
     val maxDim = maxOf(width, height)
-    val label = when {
+    return when {
         maxDim >= 3600 -> "4K"
         maxDim >= 2400 -> "1440p"
         maxDim >= 1800 -> "1080p"
@@ -335,7 +340,6 @@ internal fun formatResolution(width: Int, height: Int): String {
         maxDim >= 800 -> "480p"
         else -> "${minOf(width, height)}p"
     }
-    return "$width × $height ($label)"
 }
 
 @Composable

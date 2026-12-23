@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.ui.components.FocusedArtwork
+import com.nuvio.tv.ui.components.FocusedArtworkAccent
+import com.nuvio.tv.ui.components.ambientAccentGlow
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -80,10 +83,14 @@ fun DiscoverScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val focusedArtwork = remember { FocusedArtwork() }
+    FocusedArtworkAccent(focusedArtwork)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioTheme.colors.Background)
+            .ambientAccentGlow()
     ) {
         if (uiState.discoverLocation == DiscoverLocation.OFF) {
             EmptyScreenState(
@@ -112,6 +119,7 @@ fun DiscoverScreen(
                     discoverFocusedItemIndexState.intValue = index
                     uiState.discoverResults.getOrNull(index)?.let { item ->
                         viewModel.prefetchMetaOnFocus(item.id, item.rawType)
+                        focusedArtwork.focus(item.id, item.poster, item.logo)
                     }
                 },
                 onSelectType = {

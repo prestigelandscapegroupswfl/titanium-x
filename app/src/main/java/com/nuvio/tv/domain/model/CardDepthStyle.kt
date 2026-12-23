@@ -1,7 +1,8 @@
 package com.nuvio.tv.domain.model
 
 const val DEFAULT_CARD_DEPTH_EDGE_STRENGTH = 28
-const val DEFAULT_CARD_DEPTH_SHEEN_STRENGTH = 10
+/** Strength of the focus light (Legacy "Reflexo"): 100 %, as Legacy 2.0.5 sets it. */
+const val DEFAULT_CARD_DEPTH_SHEEN_STRENGTH = 100
 const val DEFAULT_CARD_DEPTH_EDGE_COVERAGE = 0
 
 enum class CardDepthSurface {
@@ -13,7 +14,7 @@ enum class CardDepthSurface {
 }
 
 data class CardDepthStyle(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val edgeStrength: Int = DEFAULT_CARD_DEPTH_EDGE_STRENGTH,
     val sheenStrength: Int = DEFAULT_CARD_DEPTH_SHEEN_STRENGTH,
     val edgeCoverage: Int = DEFAULT_CARD_DEPTH_EDGE_COVERAGE,

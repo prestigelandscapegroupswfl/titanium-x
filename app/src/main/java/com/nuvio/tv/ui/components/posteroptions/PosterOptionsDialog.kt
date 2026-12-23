@@ -12,7 +12,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
@@ -35,7 +35,8 @@ fun PosterOptionsDialog(
     onDetails: () -> Unit,
     onToggleLibrary: () -> Unit,
     onManageLists: () -> Unit,
-    onToggleWatched: () -> Unit
+    onToggleWatched: () -> Unit,
+    onOpenRowStyle: (() -> Unit)? = null
 ) {
     val primaryFocusRequester = remember { FocusRequester() }
 
@@ -55,8 +56,11 @@ fun PosterOptionsDialog(
                 .focusRequester(primaryFocusRequester),
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                focusedContentColor = NuvioTheme.colors.OnFocusFill
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1f)
         ) {
             Text(stringResource(R.string.cw_action_go_to_details))
         }
@@ -67,8 +71,11 @@ fun PosterOptionsDialog(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                focusedContentColor = NuvioTheme.colors.OnFocusFill
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1f)
         ) {
             Text(
                 if (isInLibrary) {
@@ -96,8 +103,11 @@ fun PosterOptionsDialog(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                focusedContentColor = NuvioTheme.colors.OnFocusFill
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1f)
         ) {
             Text(
                 if (isWatched) {
@@ -107,6 +117,22 @@ fun PosterOptionsDialog(
                 }
             )
         }
+
+        if (onOpenRowStyle != null) {
+            Button(
+                onClick = onOpenRowStyle,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.colors(
+                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
+            ) {
+                Text(stringResource(R.string.home_row_style))
+            }
+        }
     }
 }
 
@@ -114,35 +140,66 @@ fun PosterOptionsDialog(
 fun PosterOptionsHost(
     state: PosterOptionsState,
     controller: PosterOptionsController,
-    onNavigateToDetail: (id: String, type: String, addonBaseUrl: String) -> Unit
+    onNavigateToDetail: (id: String, type: String, addonBaseUrl: String) -> Unit,
+    /** When set, the dialog offers "Row style" (Modern rows only); called instead of dismissing. */
+    onOpenRowStyle: (() -> Unit)? = null
 ) {
     val target = state.target
     if (target != null) {
         val isSeries = isSeriesLikeType(target.apiType)
-        PosterOptionsDialog(
-            title = target.name,
-            isInLibrary = state.isInLibrary,
-            isLibraryPending = state.isLibraryPending,
-            isWatched = state.isWatched,
-            isWatchedPending = state.isWatchedPending,
-            onDismiss = { controller.dismiss() },
-            onDetails = {
-                onNavigateToDetail(target.id, target.apiType, state.addonBaseUrl)
-                controller.dismiss()
-            },
-            onToggleLibrary = {
-                controller.toggleLibrary()
-                controller.dismiss()
-            },
-            onManageLists = { controller.openListPicker() },
-            onToggleWatched = {
-                if (isSeries) {
-                    controller.toggleSeriesWatched()
-                } else {
-                    controller.toggleMovieWatched()
-                }
-                controller.dismiss()
+        val actions = buildList {
+            add(
+                com.nuvio.tv.ui.screens.home.QuickAction(
+                    label = stringResource(
+                        if (state.isInLibrary) R.string.hero_remove_from_library else R.string.action_save
+                    ),
+                    icon = if (state.isInLibrary) com.nuvio.tv.ui.screens.home.QuickIcons.Saved
+                    else com.nuvio.tv.ui.screens.home.QuickIcons.Save,
+                    enabled = !state.isLibraryPending,
+                    onClick = {
+                        controller.toggleLibrary()
+                        controller.dismiss()
+                    }
+                )
+            )
+            add(
+                com.nuvio.tv.ui.screens.home.QuickAction(
+                    label = stringResource(R.string.library_manage_lists),
+                    icon = com.nuvio.tv.ui.screens.home.QuickIcons.Lists,
+                    onClick = { controller.openListPicker() }
+                )
+            )
+            add(
+                com.nuvio.tv.ui.screens.home.QuickAction(
+                    label = stringResource(if (state.isWatched) R.string.hero_mark_unwatched else R.string.hero_mark_watched),
+                    icon = if (state.isWatched) com.nuvio.tv.ui.screens.home.QuickIcons.Unwatched
+                    else com.nuvio.tv.ui.screens.home.QuickIcons.Watched,
+                    enabled = !state.isWatchedPending,
+                    onClick = {
+                        if (isSeries) controller.toggleSeriesWatched() else controller.toggleMovieWatched()
+                        controller.dismiss()
+                    }
+                )
+            )
+            if (onOpenRowStyle != null) {
+                add(
+                    com.nuvio.tv.ui.screens.home.QuickAction(
+                        label = stringResource(R.string.home_row_style),
+                        icon = com.nuvio.tv.ui.screens.home.QuickIcons.RowStyle,
+                        onClick = {
+                            onOpenRowStyle()
+                            controller.dismiss()
+                        }
+                    )
+                )
             }
+        }
+        // Nuvio Legacy's long press: the poster turns into an info card with the actions beside it.
+        com.nuvio.tv.ui.screens.home.PosterQuickLook(
+            title = target.name,
+            meta = target,
+            actions = actions,
+            onDismiss = { controller.dismiss() }
         )
     }
 
@@ -214,8 +271,11 @@ fun TrackingRemovalConfirmationDialog(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                focusedContentColor = NuvioTheme.colors.OnFocusFill
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1f)
         ) {
             Text(stringResource(R.string.action_cancel))
         }

@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Πολλές προσπάθειες. Δοκιμάστε ξανά σε λίγα λεπτά.</string>
     <string name="party_error_network">Δεν ήταν δυνατή η πρόσβαση στο πάρτι προβολής. Ελέγξτε τη σύνδεσή σας.</string>
     <string name="party_source">Πηγή του πάρτι</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">Μόνο εγώ μπορώ να ελέγχω την αναπαραγωγή</string>
     <string name="party_host_only_description">Οι άλλοι μπορούν ακόμα να κάνουν παύση ή να γυρίσουν πίσω για τον εαυτό τους.</string>
     <string name="party_host_only_note">Μόνο ο διοργανωτής μπορεί να ελέγχει την αναπαραγωγή</string>

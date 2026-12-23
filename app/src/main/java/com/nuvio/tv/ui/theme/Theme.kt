@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.theme
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -60,25 +62,56 @@ fun NuvioTheme(
     amoledSurfacesMode: Boolean = false,
     settingsUiStyle: SettingsUiStyle = SettingsUiStyle.CLASSIC,
     customThemeColors: CustomThemeColors = CustomThemeColors.Default,
+    dynamicAccentEnabled: Boolean = false,
+    /** Font imported from a phone; replaces [appFont] when it loads. */
+    customFontId: String? = null,
     content: @Composable () -> Unit
 ) {
-    val palette = androidx.compose.runtime.remember(appTheme, customThemeColors) {
+    val basePalette = androidx.compose.runtime.remember(appTheme, customThemeColors) {
         ThemeColors.getColorPalette(appTheme, customThemeColors)
     }
-    val focusRingStyle = createFocusRingStyle(palette)
-    val colorScheme = NuvioColorScheme(
-        palette = palette,
-        amoledMode = amoledMode,
-        amoledSurfacesMode = amoledSurfacesMode
-    )
-    val typography = buildNuvioTypography(getFontFamily(appFont))
-    val textStyles = buildNuvioTextStyles(typography)
+    // The poster accent is only read where accent colours are drawn: changing it must
+    // not rebuild the whole tree, which made D-pad scrolling stutter on slow TV boxes.
+    val posterAccent = PosterAccentController.accent.collectAsState()
+    val followsArtwork = dynamicAccentEnabled || appTheme == AppTheme.ACCENT
+    val accentPalette = androidx.compose.runtime.remember(basePalette, followsArtwork) {
+        derivedStateOf {
+            if (followsArtwork) posterAccent.value?.toColorPalette() ?: basePalette else basePalette
+        }
+    }
+    val palette = basePalette
+    // Vurgu rengi theme: every focus ring takes the artwork accent too (read lazily, per use).
+    val focusRingStyle = androidx.compose.runtime.remember(basePalette, appTheme, accentPalette) {
+        if (appTheme == AppTheme.ACCENT) createFocusRingStyle(accentPalette) else createFocusRingStyle(basePalette)
+    }
+    val colorScheme = androidx.compose.runtime.remember(basePalette, amoledMode, amoledSurfacesMode, accentPalette, appTheme) {
+        NuvioColorScheme(
+            palette = basePalette,
+            amoledMode = amoledMode,
+            amoledSurfacesMode = amoledSurfacesMode,
+            accent = accentPalette,
+            focusFollowsAccent = appTheme == AppTheme.ACCENT
+        )
+    }
+    val fontContext = androidx.compose.ui.platform.LocalContext.current
+    val fontStore = androidx.compose.runtime.remember(fontContext) {
+        com.nuvio.tv.core.player.SubtitleFontStore.get(fontContext)
+    }
+    // Importing another weight of the chosen font adds it to the family right away.
+    val importedFonts = fontStore.fonts.collectAsState().value
+    val customFamily = androidx.compose.runtime.remember(customFontId, importedFonts) {
+        customFontId?.let { id -> importedFontFamily(fontStore, id, importedFonts) }
+    }
+    val typography = androidx.compose.runtime.remember(appFont, customFamily) {
+        buildNuvioTypography(customFamily ?: getFontFamily(appFont))
+    }
+    val textStyles = androidx.compose.runtime.remember(typography) { buildNuvioTextStyles(typography) }
 
     val materialColorScheme = darkColorScheme(
         primary = colorScheme.Primary,
         onPrimary = colorScheme.OnPrimary,
-        secondary = colorScheme.Secondary,
-        onSecondary = colorScheme.OnSecondary,
+        secondary = basePalette.secondary,
+        onSecondary = basePalette.onSecondary,
         background = colorScheme.Background,
         surface = colorScheme.Surface,
         surfaceVariant = colorScheme.SurfaceVariant,
@@ -93,8 +126,8 @@ fun NuvioTheme(
         backgroundCard = colorScheme.BackgroundCard,
         textSecondary = colorScheme.TextSecondary,
         textTertiary = colorScheme.TextTertiary,
-        focusRing = colorScheme.FocusRing,
-        focusBackground = colorScheme.FocusBackground,
+        focusRing = basePalette.focusRing,
+        focusBackground = basePalette.focusBackground,
         rating = colorScheme.Rating
     )
 

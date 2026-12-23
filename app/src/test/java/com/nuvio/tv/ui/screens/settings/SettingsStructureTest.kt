@@ -18,6 +18,7 @@ class SettingsStructureTest {
                 PlaybackSection.UP_NEXT,
                 PlaybackSection.SKIP_SEGMENTS,
                 PlaybackSection.PLAYER_INTERFACE,
+                PlaybackSection.SEEK_THUMBNAILS,
                 PlaybackSection.AUDIO,
                 PlaybackSection.SUBTITLES,
                 PlaybackSection.VIDEO,
@@ -52,7 +53,7 @@ class SettingsStructureTest {
                 LayoutSection.CONTINUE_WATCHING,
                 LayoutSection.FOCUSED_POSTER,
                 LayoutSection.POSTER_CARD,
-                LayoutSection.CARD_DEPTH,
+                LayoutSection.TRAILERS,
                 LayoutSection.CUSTOM_POSTERS,
                 LayoutSection.DETAIL_PAGE,
                 LayoutSection.STREAMS

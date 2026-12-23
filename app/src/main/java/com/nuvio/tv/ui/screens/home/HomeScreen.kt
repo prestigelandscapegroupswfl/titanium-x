@@ -26,13 +26,19 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -50,6 +56,7 @@ import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.R
+import kotlinx.coroutines.launch
 import com.nuvio.tv.ui.components.posteroptions.PosterListPickerDialog
 import com.nuvio.tv.ui.components.posteroptions.PosterOptionsDialog
 import com.nuvio.tv.core.tracking.supportsMembershipFor
@@ -113,6 +120,11 @@ fun HomeScreen(
     var catalogLoadingStarted by rememberSaveable { mutableStateOf(false) }
     val homeRevealState = remember { MutableTransitionState(hasShownInitialHomeContent) }
     var posterOptionsTarget by remember { mutableStateOf<HomePosterOptionsTarget?>(null) }
+    // Row of the long-pressed poster (Modern layout only), for the orientation option.
+    var posterOptionsRowKey by remember { mutableStateOf<String?>(null) }
+    val onCatalogRowLongPress: (String) -> Unit = remember { { rowKey -> posterOptionsRowKey = rowKey } }
+    var rowStyleDialogKey by remember { mutableStateOf<String?>(null) }
+    val onOpenRowStyle: (String) -> Unit = remember { { rowKey -> rowStyleDialogKey = rowKey } }
 
     LaunchedEffect(uiState.homeLayout) {
         if (uiState.homeLayout != HomeLayout.MODERN) {
@@ -392,13 +404,21 @@ fun HomeScreen(
                                 showContinueWatchingManualPlayOption = effectiveAutoplayEnabled,
                                 onNavigateToFolderDetail = onNavigateToFolderDetailStable,
                                 isCatalogItemWatched = isCatalogItemWatched,
-                                onCatalogItemLongPress = onCatalogItemLongPress
+                                onCatalogItemLongPress = onCatalogItemLongPress,
+                                onCatalogRowLongPress = onCatalogRowLongPress,
+                                onOpenRowStyle = onOpenRowStyle
                             )
                         }
                     }
                 }
             }
         }
+
+        com.nuvio.tv.ui.components.StatusIslandBar(
+            continueWatchingItems = uiState.continueWatchingItems,
+            onResume = onContinueWatchingClickStable,
+            modifier = Modifier.align(Alignment.TopEnd).zIndex(5f)
+        )
 
         if (showHomeLoader) {
             Box(
@@ -410,14 +430,23 @@ fun HomeScreen(
         }
 
         val startupAuthNotice = uiState.startupAuthNotice
-        if (startupAuthNotice != null) {
+        // A dropped Trakt session is said by the status island; the banner stays for the Nuvio account.
+        LaunchedEffect(startupAuthNotice) {
+            if (startupAuthNotice == StartupAuthNotice.TRAKT) {
+                com.nuvio.tv.core.island.StatusIsland.flash(
+                    com.nuvio.tv.core.island.StatusIsland.Notice.TRAKT_DISCONNECTED,
+                    durationMs = 9_000L
+                )
+            }
+        }
+        if (startupAuthNotice != null && startupAuthNotice != StartupAuthNotice.TRAKT) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = NuvioTheme.spacing.xl)
                     .background(
                         color = Color(0xFF5A1C1C),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
@@ -434,37 +463,100 @@ fun HomeScreen(
     }
 
     val selectedPoster = posterOptionsTarget
+    if (selectedPoster == null && posterOptionsRowKey != null) {
+        LaunchedEffect(Unit) { posterOptionsRowKey = null }
+    }
     if (selectedPoster != null) {
         val item = selectedPoster.item
+        val optionsRowKey = posterOptionsRowKey.takeIf { uiState.homeLayout == HomeLayout.MODERN }
         val statusKey = homeItemStatusKey(item.id, item.apiType)
         val isSeries = isSeriesLikeType(item.apiType)
-        PosterOptionsDialog(
-            title = item.name,
-            isInLibrary = uiState.posterLibraryMembership[statusKey] == true,
-            isLibraryPending = statusKey in uiState.posterLibraryPending,
-            isWatched = movieWatchedStatus[statusKey] == true,
-            isWatchedPending = statusKey in uiState.movieWatchedPending,
-            onDismiss = { posterOptionsTarget = null },
-            onDetails = {
-                onNavigateToDetail(item.id, item.apiType, selectedPoster.addonBaseUrl)
-                posterOptionsTarget = null
-            },
-            onToggleLibrary = {
-                viewModel.togglePosterLibrary(item, selectedPoster.addonBaseUrl)
-                posterOptionsTarget = null
-            },
-            onManageLists = {
-                viewModel.openPosterListPicker(item, selectedPoster.addonBaseUrl)
-                posterOptionsTarget = null
-            },
-            onToggleWatched = {
-                if (isSeries) {
-                    viewModel.togglePosterSeriesWatched(item)
-                } else {
-                    viewModel.togglePosterMovieWatched(item)
-                }
-                posterOptionsTarget = null
+        val isInLibrary = uiState.posterLibraryMembership[statusKey] == true
+        val isWatched = movieWatchedStatus[statusKey] == true
+        val richMeta = viewModel.enrichedPreviews.value[item.id] ?: item
+        val actions = buildList {
+            add(
+                QuickAction(
+                    label = stringResource(
+                        if (isInLibrary) R.string.hero_remove_from_library else R.string.action_save
+                    ),
+                    icon = if (isInLibrary) QuickIcons.Saved else QuickIcons.Save,
+                    enabled = statusKey !in uiState.posterLibraryPending,
+                    onClick = {
+                        viewModel.togglePosterLibrary(item, selectedPoster.addonBaseUrl)
+                        posterOptionsTarget = null
+                    }
+                )
+            )
+            add(
+                QuickAction(
+                    label = stringResource(R.string.library_manage_lists),
+                    icon = QuickIcons.Lists,
+                    onClick = {
+                        viewModel.openPosterListPicker(item, selectedPoster.addonBaseUrl)
+                        posterOptionsTarget = null
+                    }
+                )
+            )
+            add(
+                QuickAction(
+                    label = stringResource(if (isWatched) R.string.hero_mark_unwatched else R.string.hero_mark_watched),
+                    icon = if (isWatched) QuickIcons.Unwatched else QuickIcons.Watched,
+                    enabled = statusKey !in uiState.movieWatchedPending,
+                    onClick = {
+                        if (isSeries) {
+                            viewModel.togglePosterSeriesWatched(item)
+                        } else {
+                            viewModel.togglePosterMovieWatched(item)
+                        }
+                        posterOptionsTarget = null
+                    }
+                )
+            )
+            if (optionsRowKey != null) {
+                add(
+                    QuickAction(
+                        label = stringResource(R.string.home_row_style),
+                        icon = QuickIcons.RowStyle,
+                        onClick = {
+                            rowStyleDialogKey = optionsRowKey
+                            posterOptionsTarget = null
+                        }
+                    )
+                )
             }
+        }
+        PosterQuickLook(
+            title = item.name,
+            meta = richMeta,
+            actions = actions,
+            onDismiss = { posterOptionsTarget = null }
+        )
+    }
+
+    val styleRowKey = rowStyleDialogKey
+    val rowSizeScope = rememberCoroutineScope()
+    if (styleRowKey != null) {
+        RowStylePicker(
+            current = uiState.modernRowStyles[styleRowKey],
+            sizeKey = styleRowKey,
+            onSelect = { style, size ->
+                val oldStyle = uiState.modernRowStyles[styleRowKey]
+                viewModel.setRowPosterStyle(styleRowKey, style)
+                rowSizeScope.launch {
+                    val rowSizes = com.nuvio.tv.core.layout.RowSizes
+                    // The style being left keeps its size for the next time it is picked.
+                    if (oldStyle != null && oldStyle != style) {
+                        rowSizes.saveForStyle(styleRowKey, oldStyle.name, rowSizes.of(styleRowKey))
+                    }
+                    if (size != null) {
+                        rowSizes.save(styleRowKey, size)
+                        if (style != null) rowSizes.saveForStyle(styleRowKey, style.name, size)
+                    }
+                }
+                rowStyleDialogKey = null
+            },
+            onDismiss = { rowStyleDialogKey = null }
         )
     }
 
@@ -627,7 +719,9 @@ private fun ModernHomeRoute(
     showContinueWatchingManualPlayOption: Boolean,
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> },
     isCatalogItemWatched: (MetaPreview) -> Boolean,
-    onCatalogItemLongPress: (MetaPreview, String) -> Unit
+    onCatalogItemLongPress: (MetaPreview, String) -> Unit,
+    onCatalogRowLongPress: (String) -> Unit = {},
+    onOpenRowStyle: (String) -> Unit = {}
 ) {
     val focusState by viewModel.focusState.collectAsStateWithLifecycle()
     val scrollToTopTrigger by viewModel.scrollToTopTrigger.collectAsStateWithLifecycle()
@@ -757,6 +851,8 @@ private fun ModernHomeRoute(
         onRemoveContinueWatching = removeContinueWatching,
         isCatalogItemWatched = isCatalogItemWatched,
         onCatalogItemLongPress = onCatalogItemLongPress,
+        onCatalogRowLongPress = onCatalogRowLongPress,
+        onOpenRowStyle = onOpenRowStyle,
         onNavigateToFolderDetail = onNavigateToFolderDetail,
         onItemFocus = remember(viewModel) {
             { item -> viewModel.onItemFocus(item) }
@@ -765,6 +861,10 @@ private fun ModernHomeRoute(
         onSaveFocusState = saveModernFocusState,
         onFocusedRowKeyChanged = remember(viewModel) {
             { key: String? -> viewModel.setLiveFocusedRowKey(key) }
+        },
+        // Up from the first row reaches the status island's resume card when it is there.
+        onUpFromFirstRow = {
+            com.nuvio.tv.core.island.StatusIsland.focusResumeCard?.invoke() == true
         },
         onRequestLazyCatalogLoad = remember(viewModel) {
             { catalogKey: String -> viewModel.requestLazyCatalogLoad(catalogKey) }

@@ -9,14 +9,13 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -64,6 +62,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.cloud.PremiumizeCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.TorboxCloudLibraryPosterUrl
 import com.nuvio.tv.core.cloud.cloudLibraryDisplayArtworkUrl
+import com.nuvio.tv.ui.components.glass.overlayGlass
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
 
 private const val NuvioRepositoryUrl = "https://github.com/NuvioMedia/NuvioTV"
@@ -104,24 +103,24 @@ fun LicensesAttributionsScreen(
         runCatching { firstFocusRequester.requestFocus() }
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = 28.dp),
-        horizontalArrangement = Arrangement.spacedBy(36.dp)
-    ) {
-        LicensesAttributionsBrandPanel(
-            modifier = Modifier
-                .weight(0.42f)
-                .fillMaxHeight()
-        )
+    SettingsGlassPage(contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xxxl, vertical = 28.dp)) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(36.dp)
+        ) {
+            LicensesAttributionsBrandPanel(
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxHeight()
+            )
 
-        LicensesAttributionsDetailsPanel(
-            firstFocusRequester = firstFocusRequester,
-            modifier = Modifier
-                .weight(0.58f)
-                .fillMaxHeight()
-        )
+            LicensesAttributionsDetailsPanel(
+                firstFocusRequester = firstFocusRequester,
+                modifier = Modifier
+                    .weight(0.58f)
+                    .fillMaxHeight()
+            )
+        }
     }
 }
 
@@ -158,8 +157,7 @@ private fun LicensesAttributionsDetailsPanel(
 
     Column(
         modifier = modifier
-            .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-            .background(NuvioTheme.colors.BackgroundElevated.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .overlayGlass(RoundedCornerShape(SettingsContainerRadius), NuvioTheme.colors.Secondary)
             .padding(20.dp)
     ) {
         Box(
@@ -250,14 +248,9 @@ private fun AttributionDetailRow(
             .heightIn(min = 76.dp),
         colors = CardDefaults.colors(
             containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = NuvioTheme.colors.Background
+            focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(SettingsSecondaryCardRadius)
-            )
-        ),
+        border = settingsRowBorder(shape = RoundedCornerShape(SettingsSecondaryCardRadius)),
         shape = CardDefaults.shape(RoundedCornerShape(SettingsSecondaryCardRadius)),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
@@ -292,7 +285,7 @@ private fun AttributionDetailRow(
                 Text(
                     text = item.url,
                     style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.Primary,
+                    color = NuvioTheme.colors.TextTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

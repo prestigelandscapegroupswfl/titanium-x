@@ -1,6 +1,12 @@
 package com.nuvio.tv.data.trailer
 
 /**
+ * How long focus rests on a poster before its trailer is looked up. Shorter waits sent YouTube a
+ * request for every poster paused on while browsing, which brings on its bot check.
+ */
+internal const val TRAILER_LOOKUP_SETTLE_MS = 1_500L
+
+/**
  * Stops YouTube extraction for a while once YouTube starts refusing requests (HTTP 429 or
  * the "confirm you're not a bot" check). Every request made while blocked keeps the block
  * going, so backing off is the only way out. Each strike doubles the pause, up to

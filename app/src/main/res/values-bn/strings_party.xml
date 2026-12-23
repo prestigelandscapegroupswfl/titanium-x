@@ -49,7 +49,7 @@
     <string name="party_error_rate_limited">অতিরিক্ত সংখ্যক প্রচেষ্টা। কয়েক মিনিট পর আবার চেষ্টা করুন।</string>
     <string name="party_error_network">ওয়াচ পার্টির সাথে সংযোগ করা যায়নি। আপনার ইন্টারনেট সংযোগ পরীক্ষা করুন।</string>
     <string name="party_source">পার্টির সোর্স</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">কেবল আমি প্লেব্যাক নিয়ন্ত্রণ করতে পারি</string>
     <string name="party_host_only_description">অন্যরা এখনও নিজের মতো পজ বা রিওয়াইন্ড করতে পারবেন।</string>
     <string name="party_host_only_note">কেবল হোস্ট প্লেব্যাক নিয়ন্ত্রণ করতে পারবেন</string>

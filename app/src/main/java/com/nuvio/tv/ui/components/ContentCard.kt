@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -224,7 +225,7 @@ fun ContentCard(
                     ?.let { add(it) }
                 item.imdbRating
                     ?.takeIf { showImdbRatings }
-                    ?.let { add(String.format(java.util.Locale.US, "%.1f", it)) }
+                    ?.let { add(String.format("%.1f", it)) }
             }
         }
     } else {
@@ -280,7 +281,7 @@ fun ContentCard(
         val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
             val builder = ImageRequest.Builder(context)
                 .data(imageUrl)
-                .crossfade(true)
+                .crossfade(!UiEffects.lightMode.value)
                 .memoryCacheKey("${imageUrl}_${requestWidthPx}x${requestHeightPx}_v$revalidationKey")
                 .size(width = requestWidthPx, height = requestHeightPx)
             if (revalidationKey > 0) {
@@ -407,7 +408,8 @@ fun ContentCard(
                     .nuvioCardDepth(
                         shape = cardShape,
                         surface = CardDepthSurface.POSTERS,
-                        style = cardDepthStyle
+                        style = cardDepthStyle,
+                        focused = isFocused
                     )
             ) {
                 val isPlaceholderItem = imageUrl == PLACEHOLDER_IMAGE_URL
@@ -446,7 +448,8 @@ fun ContentCard(
                 val shouldPlayTrailerPreview = isBackdropExpanded &&
                     focusedPosterBackdropTrailerEnabled &&
                     isFocused &&
-                    trailerPreviewUrl != null
+                    trailerPreviewUrl != null &&
+                    !OpenWindows.anyOpen
 
                 if (focusedPosterBackdropTrailerEnabled) {
                     LaunchedEffect(shouldPlayTrailerPreview) {

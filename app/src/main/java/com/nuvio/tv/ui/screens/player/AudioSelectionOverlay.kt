@@ -2,6 +2,16 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.components.glass.GlassPanelInset
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.overlayGlass
+import com.nuvio.tv.core.util.uppercaseLabel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -112,6 +122,12 @@ internal fun AudioSelectionOverlay(
     val canIncreaseCenterMix = isCenterMixAvailable && currentCenterMixDb < CENTER_MIX_LEVEL_MAX_DB
 
     var lastFocusedAudioIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Side panel pages: the tracks (with the settings entry under them) or the audio settings.
+    var page by remember(visible) { mutableStateOf(AudioPanelPage.TRACKS) }
+    val settingsEntryRequester = remember { FocusRequester() }
+    val backHeaderRequester = remember { FocusRequester() }
+    var settingsFocusToken by remember(visible) { mutableStateOf(0) }
+    var backHeaderFocusToken by remember(visible) { mutableStateOf(0) }
     var pendingControlFocusTarget by rememberSaveable {
         mutableStateOf<AudioControlFocusTarget?>(null)
     }
@@ -124,18 +140,9 @@ internal fun AudioSelectionOverlay(
             listState.scrollToItem(selectedListIndex)
             delay(120)
             runCatching { tracksFocusRequester.requestFocus() }
-        } else {
+        } else if (page == AudioPanelPage.TRACKS) {
             delay(120)
-            val initialControlsFocusRequester = when {
-                canDecreaseDelay -> delayMinusFocusRequester
-                canIncreaseDelay -> delayPlusFocusRequester
-                canDecreaseAmp -> ampMinusFocusRequester
-                canIncreaseAmp -> ampPlusFocusRequester
-                canDecreaseCenterMix -> centerMinusFocusRequester
-                canIncreaseCenterMix -> centerPlusFocusRequester
-                else -> persistFocusRequester
-            }
-            runCatching { initialControlsFocusRequester.requestFocus() }
+            runCatching { settingsEntryRequester.requestFocus() }
         }
     }
 
@@ -168,52 +175,109 @@ internal fun AudioSelectionOverlay(
         pendingControlFocusTarget = null
     }
 
+    fun openTracksPage(focusSettings: Boolean) {
+        page = AudioPanelPage.TRACKS
+        if (focusSettings) settingsFocusToken += 1
+    }
+
+    fun openSettingsPage() {
+        page = AudioPanelPage.SETTINGS
+        backHeaderFocusToken += 1
+    }
+
     PlayerOverlayScaffold(
         visible = visible,
         onDismiss = onDismiss,
         modifier = modifier,
         captureKeys = false,
-        contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 28.dp, bottom = 64.dp)
+        // A side panel: the video stays visible, no full-screen scrim.
+        scrim = false,
+        // The player bar hides while a panel is open, so the panel sits bottom-right.
+        contentPadding = PaddingValues(start = 52.dp, top = GlassPanelInset, end = GlassPanelInset, bottom = GlassPanelInset)
     ) {
+        LaunchedEffect(settingsFocusToken) {
+            if (settingsFocusToken > 0) settingsEntryRequester.requestFocusAfterFrames()
+        }
+        LaunchedEffect(backHeaderFocusToken) {
+            if (backHeaderFocusToken <= 0) return@LaunchedEffect
+            // Land on the first control that can change, as the old window did.
+            val first = when {
+                canDecreaseDelay -> delayMinusFocusRequester
+                canIncreaseDelay -> delayPlusFocusRequester
+                canDecreaseAmp -> ampMinusFocusRequester
+                canIncreaseAmp -> ampPlusFocusRequester
+                canDecreaseCenterMix -> centerMinusFocusRequester
+                canIncreaseCenterMix -> centerPlusFocusRequester
+                else -> persistFocusRequester
+            }
+            first.requestFocusAfterFrames(frames = 2)
+        }
+        PlayerPanelBackHandler(active = visible) {
+            // Back on the settings page returns to the tracks instead of closing the panel.
+            if (page == AudioPanelPage.TRACKS) {
+                false
+            } else {
+                openTracksPage(focusSettings = true)
+                true
+            }
+        }
         Column(
             modifier = Modifier
-                .width(724.dp)
-                .align(Alignment.BottomStart)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.Bottom
+                .align(Alignment.BottomEnd)
+                .width(SubtitlePanelWidth)
+                .overlayGlass(GlassShape, NuvioTheme.colors.Secondary)
+                .padding(14.dp)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
         ) {
-            Text(
-                text = stringResource(R.string.audio_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
-            )
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                verticalAlignment = Alignment.Top,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
-            ) {
-                Column(modifier = Modifier.width(444.dp)) {
-                    AudioTracksContent(
-                        tracks = tracks,
-                        selectedIndex = selectedIndex,
-                        listState = listState,
-                        initialFocusRequester = tracksFocusRequester,
-                        rightFocusRequester = when {
-                            canDecreaseDelay -> delayMinusFocusRequester
-                            canIncreaseDelay -> delayPlusFocusRequester
-                            canDecreaseAmp -> ampMinusFocusRequester
-                            canIncreaseAmp -> ampPlusFocusRequester
-                            canDecreaseCenterMix -> centerMinusFocusRequester
-                            canIncreaseCenterMix -> centerPlusFocusRequester
-                            else -> persistFocusRequester
-                        },
-                        onTrackFocused = { lastFocusedAudioIndex = it },
-                        onTrackSelected = onTrackSelected
+            when (page) {
+                AudioPanelPage.TRACKS -> {
+                    Text(
+                        text = stringResource(R.string.audio_dialog_title).uppercaseLabel(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 6.dp, bottom = NuvioTheme.spacing.xs)
+                    )
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        AudioTracksContent(
+                            tracks = tracks,
+                            selectedIndex = selectedIndex,
+                            listState = listState,
+                            initialFocusRequester = tracksFocusRequester,
+                            rightFocusRequester = null,
+                            onTrackFocused = { lastFocusedAudioIndex = it },
+                            onTrackSelected = onTrackSelected
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = NuvioTheme.spacing.xs)
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.12f))
+                    )
+                    SubtitlePanelRowCard(
+                        label = stringResource(R.string.audio_settings_entry),
+                        leading = null,
+                        trailing = "\u203A",
+                        focusRequester = settingsEntryRequester,
+                        onFocused = {},
+                        onClick = ::openSettingsPage
                     )
                 }
-                Column(modifier = Modifier.width(268.dp)) {
+
+                AudioPanelPage.SETTINGS -> {
+                    SubtitlePanelRowCard(
+                        label = stringResource(R.string.audio_settings_entry).uppercaseLabel(),
+                        leading = "\u2039",
+                        trailing = null,
+                        focusRequester = backHeaderRequester,
+                        onFocused = {},
+                        onClick = { openTracksPage(focusSettings = true) }
+                    )
+                    // The controls scroll in their own list: no second scroll around them.
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
                     AudioControlsContent(
                         audioDelayMs = audioDelayMs,
                         audioAmplificationDb = audioAmplificationDb,
@@ -231,7 +295,7 @@ internal fun AudioSelectionOverlay(
                         centerPlusFocusRequester = centerPlusFocusRequester,
                         nightModeFocusRequester = nightModeFocusRequester,
                         persistFocusRequester = persistFocusRequester,
-                        leftFocusRequester = tracksFocusRequester,
+                        leftFocusRequester = backHeaderRequester,
                         onAudioDelayChange = onAudioDelayChange,
                         onAmplificationChange = { nextDb, focusTarget ->
                             pendingControlFocusTarget = focusTarget
@@ -241,11 +305,14 @@ internal fun AudioSelectionOverlay(
                         onNightModeChange = onNightModeChange,
                         onPersistAmplificationChange = onPersistAmplificationChange
                     )
+                    }
                 }
             }
         }
     }
 }
+
+private enum class AudioPanelPage { TRACKS, SETTINGS }
 
 @Composable
 private fun AudioTracksContent(
@@ -253,7 +320,7 @@ private fun AudioTracksContent(
     selectedIndex: Int,
     listState: androidx.compose.foundation.lazy.LazyListState,
     initialFocusRequester: FocusRequester,
-    rightFocusRequester: FocusRequester,
+    rightFocusRequester: FocusRequester?,
     onTrackFocused: (Int) -> Unit,
     onTrackSelected: (Int) -> Unit
 ) {
@@ -303,7 +370,7 @@ private fun AudioTrackCard(
     isSelected: Boolean,
     onFocused: () -> Unit,
     onClick: () -> Unit,
-    rightFocusRequester: FocusRequester,
+    rightFocusRequester: FocusRequester?,
     focusRequester: FocusRequester?
 ) {
     val metadata = listOfNotNull(
@@ -321,11 +388,11 @@ private fun AudioTrackCard(
                 this.selected = isSelected
             }
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .focusProperties { end = rightFocusRequester }
+            .then(if (rightFocusRequester != null) Modifier.focusProperties { end = rightFocusRequester } else Modifier)
             .onFocusChanged { if (it.isFocused) onFocused() },
         colors = CardDefaults.colors(
             containerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent,
-            focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary else Color.Transparent
+            focusedContainerColor = if (isSelected) NuvioTheme.colors.Secondary else NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
         border = CardDefaults.border(
@@ -643,7 +710,7 @@ private fun AudioControlsContent(
                         },
                     colors = CardDefaults.colors(
                         containerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent,
-                        focusedContainerColor = if (nightModeOn) NuvioTheme.colors.Secondary else Color.Transparent
+                        focusedContainerColor = if (nightModeOn) NuvioTheme.colors.Secondary else NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
                     ),
                     shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
                     border = CardDefaults.border(
@@ -686,7 +753,7 @@ private fun AudioControlsContent(
                     },
                 colors = CardDefaults.colors(
                     containerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent,
-                    focusedContainerColor = if (persistAmplification) NuvioTheme.colors.Secondary else Color.Transparent
+                    focusedContainerColor = if (persistAmplification) NuvioTheme.colors.Secondary else NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
                 ),
                 shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
                 border = CardDefaults.border(

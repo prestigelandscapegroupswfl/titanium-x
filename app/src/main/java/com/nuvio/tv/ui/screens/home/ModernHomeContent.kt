@@ -13,6 +13,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -139,6 +141,8 @@ fun ModernHomeContent(
     onMarkContinueWatchingWatched: (ContinueWatchingItem) -> Unit = {},
     isCatalogItemWatched: (MetaPreview) -> Boolean = { false },
     onCatalogItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
+    onCatalogRowLongPress: (String) -> Unit = {},
+    onOpenRowStyle: (String) -> Unit = {},
     onNavigateToFolderDetail: (String, String) -> Unit = { _, _ -> },
     onItemFocus: (MetaPreview) -> Unit = {},
     onPreloadAdjacentItem: (MetaPreview) -> Unit = {},
@@ -147,7 +151,9 @@ fun ModernHomeContent(
     scrollToTopTrigger: Int = 0,
     onRequestLazyCatalogLoad: (String) -> Unit = {},
     onRowItemFocusedCallback: (String, Int, Boolean) -> Unit = { _, _, _ -> },
-    blockLeftOnFirstExpandedItem: Boolean = false
+    blockLeftOnFirstExpandedItem: Boolean = false,
+    /** Called on Up from the first row; returning true consumes the key (e.g. to focus a header control). */
+    onUpFromFirstRow: (() -> Boolean)? = null
 ) {
     val onRowItemFocusedPassedDown = rememberUpdatedState(onRowItemFocusedCallback)
     val defaultBringIntoViewSpec = LocalBringIntoViewSpec.current
@@ -174,6 +180,31 @@ fun ModernHomeContent(
                 trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD)
     val presentation = modernPresentation
     val carouselRows = presentation.rows
+    // Cards of "expanding poster" rows: they widen and play their trailer whatever the global
+    // focused-poster settings say.
+    val expandRowKeyByFocusKey = remember(carouselRows) {
+        carouselRows.list
+            .filter { it.decoration == com.nuvio.tv.domain.model.HomeRowDecoration.EXPAND }
+            .flatMap { row ->
+                row.items.list.mapNotNull { (it.payload as? ModernPayload.Catalog)?.focusKey?.let { key -> key to row.key } }
+            }
+            .toMap()
+    }
+    val expandRowFocusKeys = expandRowKeyByFocusKey.keys
+    // Spotlight cards also play their trailer inside the card, after the "Trailer Delay" setting.
+    val spotlightRowFocusKeys = remember(carouselRows) {
+        carouselRows.list
+            .filter { it.decoration == com.nuvio.tv.domain.model.HomeRowDecoration.SPOTLIGHT }
+            .flatMap { row -> row.items.list.mapNotNull { (it.payload as? ModernPayload.Catalog)?.focusKey } }
+            .toSet()
+    }
+    val cardTrailerFocusKeys = remember(expandRowFocusKeys, spotlightRowFocusKeys) {
+        expandRowFocusKeys + spotlightRowFocusKeys
+    }
+    // The expanding-poster row that has widened once since focus entered it: moving along it
+    // keeps the selector wide. Leaving the row (or opening the sidebar) clears it, so the next
+    // entry starts portrait again.
+    val wideExpandRowKey = remember { mutableStateOf<String?>(null) }
 
     val hasCollections = remember(uiState.homeRows) {
         uiState.homeRows.any { it is HomeRow.CollectionRow }
@@ -252,13 +283,67 @@ fun ModernHomeContent(
         }
     }
     val activeRowKey = remember { mutableStateOf<String?>(null) }
+    // Back from the player: the first Continue watching card takes focus (not the island, not
+    // whatever row the title was started from), with the page scrolled to the top.
+    val focusContinueWatchingOnReturn = remember {
+        mutableStateOf(com.nuvio.tv.core.island.StatusIsland.consumeContinueWatchingFocus())
+    }
+    // Until focus is back (from a detail page) no row is active; the layout already follows the row
+    // that will be. Otherwise the hero showed for a moment above an expanding or spotlight row.
+    val returningRowKey = remember {
+        if (focusContinueWatchingOnReturn.value || !focusState.hasSavedFocus) null else focusState.focusedRowKey
+    }
+    // While an "expanding poster" row holds focus the hero steps aside: the rows take the
+    // whole screen, with the row above and the row below peeking in (as in Prime Video).
+    // Row key -> how far down the screen that row's header sits while it has focus.
+    val heroHiddenRowTops = remember(carouselRows) {
+        carouselRows.list.mapNotNull { row ->
+            when (row.decoration) {
+                com.nuvio.tv.domain.model.HomeRowDecoration.EXPAND -> row.key to EXPAND_ROW_TOP_FRACTION
+                com.nuvio.tv.domain.model.HomeRowDecoration.SPOTLIGHT -> row.key to SPOTLIGHT_ROW_TOP_FRACTION
+                else -> null
+            }
+        }.toMap()
+    }
+    val heroHiddenTopState = remember(heroHiddenRowTops) {
+        derivedStateOf { (activeRowKey.value ?: returningRowKey)?.let { heroHiddenRowTops[it] } }
+    }
+    val rowSizes by com.nuvio.tv.core.layout.RowSizes.state.collectAsState()
+    val rowSizeKeyPrefix = LocalRowSizeKeyPrefix.current
+    val liftedRowKeys = remember(carouselRows, rowSizes, rowSizeKeyPrefix, useLandscapePosters) {
+        carouselRows.list
+            .filter { it.isLargePortraitTimeline(rowSizes[rowSizeKeyPrefix + it.key], useLandscapePosters) }
+            .mapTo(HashSet()) { it.key }
+    }
+    // A size picked while the row has focus moves no focus, so nothing else would scroll the row
+    // to its new place.
+    val rowLiftPxNow = with(LocalDensity.current) { LARGE_TIMELINE_ROW_LIFT.toPx() }
+    val previousLiftedRowKeys = remember { arrayOf<Set<String>>(liftedRowKeys) }
+    LaunchedEffect(liftedRowKeys) {
+        val before = previousLiftedRowKeys[0]
+        previousLiftedRowKeys[0] = liftedRowKeys
+        val key = activeRowKey.value ?: return@LaunchedEffect
+        val lifted = key in liftedRowKeys
+        if (lifted != (key in before)) {
+            verticalRowListState.animateScrollBy(if (lifted) rowLiftPxNow else -rowLiftPxNow, LEGACY_ROW_SCROLL_SPRING)
+        }
+    }
+    val rowLiftedState = remember(liftedRowKeys) { derivedStateOf { (activeRowKey.value ?: returningRowKey) in liftedRowKeys } }
+    val expandModeState = remember(heroHiddenTopState) { derivedStateOf { heroHiddenTopState.value != null } }
     val activeItemIndex = remember { mutableIntStateOf(0) }
+    // The "Show all" card at a row's end has focus: the hero hides the last title's text.
+    val showAllFocused = remember { mutableStateOf(false) }
     var initialAutoSelectedKey by remember { mutableStateOf<String?>(null) }
     val pendingRowFocusKey = remember { mutableStateOf<String?>(null) }
     val pendingRowFocusIndex = remember { mutableStateOf<Int?>(null) }
     val pendingRowFocusNonce = remember { mutableIntStateOf(0) }
     val restoredFromSavedState = remember { mutableStateOf(false) }
+    val skipSavedVerticalScroll = remember { focusContinueWatchingOnReturn.value }
     val optionsItem = remember { mutableStateOf<ContinueWatchingItem?>(null) }
+    // Long press on a collection card: the small / medium / large menu of its row (key, title).
+    val rowSizeMenuState = remember { mutableStateOf<Pair<String, String>?>(null) }
+    val rowSizeDialogState = remember { mutableStateOf<Pair<String, String>?>(null) }
+    val openRowSizeMenu: (String, String) -> Unit = remember { { key, title -> rowSizeMenuState.value = key to title } }
     val lastFocusedContinueWatchingIndex = remember { mutableIntStateOf(-1) }
     val lastHeroNavigationAtMs = remember { mutableLongStateOf(0L) }
     val heroFocusSettleDelayMs = remember { mutableLongStateOf(MODERN_HERO_FOCUS_DEBOUNCE_MS) }
@@ -349,44 +434,86 @@ fun ModernHomeContent(
 
     // Both effects restart when the settled selection or scroll state changes. Hosting them in their
     // own scope keeps those changes from recomposing the whole home content on every focus move.
+    // An open options window holds the card as it is: nothing expands behind it, and closing it
+    // does not collapse a card that was already expanded.
+    val expansionHeldByWindow = remember { booleanArrayOf(false) }
     IsolatedReadScope {
+        val windowOpen = com.nuvio.tv.ui.components.OpenWindows.anyOpen
         LaunchedEffect(
             focusedCatalogSelection.value?.focusKey,
-            expansionInteractionNonce.intValue,
+            // In a widened expanding-poster row a key press must not re-arm the expansion: the
+            // selection lags focus, so re-arming marked the card focus was leaving.
+            if (wideExpandRowKey.value == null) expansionInteractionNonce.intValue else -1,
             shouldActivateFocusedPosterFlow,
+            cardTrailerFocusKeys,
             trailerPlaybackTarget,
             uiState.focusedPosterBackdropExpandDelaySeconds,
             verticalRowListState.isScrollInProgress,
             // Re-run when the sidebar takes/returns focus so a pending expand cannot
             // complete while the user is on the Home button (#2815).
-            isSidebarExpanded.value
+            isSidebarExpanded.value,
+            windowOpen
         ) {
+            val stillExpanded = expandedCatalogFocusKey.value != null &&
+                expandedCatalogFocusKey.value == focusedCatalogSelection.value?.focusKey &&
+                !isSidebarExpanded.value
+            if (windowOpen) {
+                expansionHeldByWindow[0] = true
+                if (!stillExpanded) expandedCatalogFocusKey.value = null
+                return@LaunchedEffect
+            }
+            if (expansionHeldByWindow[0]) {
+                expansionHeldByWindow[0] = false
+                if (stillExpanded) return@LaunchedEffect
+            }
             // Always clear first so sidebar open / selection change collapses immediately.
             expandedCatalogFocusKey.value = null
             endedHeroTrailerFocusKey = null
-            if (!shouldActivateFocusedPosterFlow) return@LaunchedEffect
+            val focusedExpandRowKey = focusedCatalogSelection.value?.focusKey?.let { expandRowKeyByFocusKey[it] }
+            if (focusedExpandRowKey == null || focusedExpandRowKey != wideExpandRowKey.value || isSidebarExpanded.value) {
+                wideExpandRowKey.value = null
+            }
+            val selection = focusedCatalogSelection.value ?: return@LaunchedEffect
+            val inExpandRow = focusedExpandRowKey != null
+            val inSpotlightRow = selection.focusKey in spotlightRowFocusKeys
+            val activeFlow = shouldActivateFocusedPosterFlow || inExpandRow || inSpotlightRow
+            if (!activeFlow) return@LaunchedEffect
             if (isSidebarExpanded.value) return@LaunchedEffect
             if (verticalRowListState.isScrollInProgress) return@LaunchedEffect
-            val selection = focusedCatalogSelection.value ?: return@LaunchedEffect
             if (selection.payload !is ModernPayload.Catalog) return@LaunchedEffect
-            val expansionDelayMs = (uiState.focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(150L)
+            if (inExpandRow && wideExpandRowKey.value == focusedExpandRowKey) {
+                // Already wide in this row: the next card arrives wide, without waiting.
+                expandedCatalogFocusKey.value = selection.focusKey
+                return@LaunchedEffect
+            }
+            // Expanding-poster rows widen almost at once; the trailer waits inside the card.
+            val expansionDelayMs = if (inExpandRow) {
+                EXPAND_ROW_WIDEN_DELAY_MS
+            } else if (inSpotlightRow) {
+                (uiState.trailerDelaySeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(150L)
+            } else {
+                (uiState.focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0) * 1000L).coerceAtLeast(150L)
+            }
             delay(expansionDelayMs)
             if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-            if (shouldActivateFocusedPosterFlow &&
+            if (activeFlow &&
                 !isSidebarExpanded.value &&
                 !verticalRowListState.isScrollInProgress &&
                 focusedCatalogSelection.value?.focusKey == selection.focusKey
             ) {
                 expandedCatalogFocusKey.value = selection.focusKey
+                if (inExpandRow) wideExpandRowKey.value = focusedExpandRowKey
             }
         }
 
         LaunchedEffect(
             focusedCatalogSelection.value?.focusKey,
             effectiveAutoplayEnabled,
+            cardTrailerFocusKeys,
             verticalRowListState.isScrollInProgress
         ) {
-            if (!effectiveAutoplayEnabled) {
+            val focusedInExpandRow = focusedCatalogSelection.value?.focusKey in cardTrailerFocusKeys
+            if (!effectiveAutoplayEnabled && !focusedInExpandRow) {
                 lastRequestedTrailerFocusKey = null
                 return@LaunchedEffect
             }
@@ -505,6 +632,25 @@ fun ModernHomeContent(
             }
         }
 
+        if (focusContinueWatchingOnReturn.value) {
+            val cwRow = rowByKey.map[MODERN_CONTINUE_WATCHING_ROW_KEY]
+            if (cwRow != null && cwRow.items.list.isNotEmpty()) {
+                focusContinueWatchingOnReturn.value = false
+                focusHolder.activeRowKey = cwRow.key
+                focusHolder.activeItemIndex = 0
+                activeRowKey.value = cwRow.key
+                activeItemIndex.intValue = 0
+                focusedItemByRow[cwRow.key] = 0
+                rowListStates[cwRow.key]?.scrollToItem(0)
+                verticalRowListState.scrollToItem(0)
+                pendingRowFocusKey.value = cwRow.key
+                pendingRowFocusIndex.value = 0
+                pendingRowFocusNonce.intValue++
+                restoredFromSavedState.value = true
+                return@LaunchedEffect
+            }
+        }
+
         if (!restoredFromSavedState.value && focusState.hasSavedFocus) {
             val savedRowKey = focusState.focusedRowKey ?: when {
                 focusState.focusedRowIndex == -1 && uiState.continueWatchingEnabled && uiState.continueWatchingItems.isNotEmpty() -> "continue_watching"
@@ -570,6 +716,7 @@ fun ModernHomeContent(
     }
 
     LaunchedEffect(focusState.verticalScrollIndex, focusState.verticalScrollOffset) {
+        if (skipSavedVerticalScroll) return@LaunchedEffect
         val targetIndex = focusState.verticalScrollIndex
         val targetOffset = focusState.verticalScrollOffset
         if (verticalRowListState.firstVisibleItemIndex == targetIndex &&
@@ -759,8 +906,11 @@ fun ModernHomeContent(
                     row?.items?.getOrNull(clampedIdx)
                 }
             }
+            ModernHeroAccentFollower(activeCarouselItemState)
 
-            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds) {
+            // Hand-picked backdrop and logo ("Change artwork" on the details page) win over the usual ones.
+            val artworkChoices = com.nuvio.tv.core.artwork.ArtworkChoices.state.collectAsState()
+            val resolvedHeroState = remember(activeCarouselItemState, enrichedPreviews, enrichingItemId, uiState.heroEnrichmentEnabled, uiState.homeImdbRatingsVisibility, failedEnrichmentIds, artworkChoices) {
                 derivedStateOf {
                     val activeCarouselItem = activeCarouselItemState.value
                     val activeItemId = activeCarouselItem?.metaPreview?.id
@@ -780,7 +930,7 @@ fun ModernHomeContent(
                             runtimeText = formatHeroRuntime(enrichedItem.runtime)
                                 ?: activeCarouselItem?.heroPreview?.runtimeText,
                             imdbText = enrichedItem.imdbRating
-                                ?.let { String.format(java.util.Locale.US, "%.1f", it) },
+                                ?.let { String.format("%.1f", it) },
                             ageRatingText = enrichedItem.ageRating,
                             statusText = enrichedItem.status,
                             countryText = enrichedItem.country,
@@ -792,15 +942,23 @@ fun ModernHomeContent(
                             mdbListRatings = enrichedItem.mdbListRatings,
                             mdbListRatingOrder = enrichedItem.mdbListRatingOrder,
                             frozenBackdropUrl = activeCarouselItem?.heroPreview?.frozenBackdropUrl,
-                            frozenLogoUrl = activeCarouselItem?.heroPreview?.frozenLogoUrl
+                            frozenLogoUrl = activeCarouselItem?.heroPreview?.frozenLogoUrl,
+                            networkLogo = enrichedItem.networkLogo,
+                            networkLogoIsIcon = enrichedItem.networkLogoIsIcon
                         )
                     } else null
 
+                    val artworkChoice = artworkChoices.value[com.nuvio.tv.core.artwork.ArtworkChoices.key(activeItemId)]
                     val resolvedHero = when {
                         activeCarouselItem == null -> null
                         enrichmentActive -> activeCarouselItem.heroPreview
                         enrichedHero != null -> enrichedHero
                         else -> activeCarouselItem.heroPreview
+                    }?.let { hero ->
+                        if (artworkChoice == null) hero else hero.copy(
+                            logo = artworkChoice.logo ?: hero.logo,
+                            backdrop = artworkChoice.backdrop ?: hero.backdrop
+                        )
                     }
                     
                     // Only use the real enrichmentActive flag from the ViewModel.
@@ -867,6 +1025,7 @@ fun ModernHomeContent(
                 derivedStateOf { !verticalRowListState.isScrollInProgress }
             }
             val shouldPlayCatalogHeroTrailerState = remember(
+                expandModeState,
                 isScrollStoppedState,
                 effectiveAutoplayEnabled,
                 trailerPlaybackTarget,
@@ -878,8 +1037,12 @@ fun ModernHomeContent(
                     isScrollStoppedState.value &&
                         effectiveAutoplayEnabled &&
                         !isSidebarExpanded.value &&
+                        !com.nuvio.tv.ui.components.OpenWindows.anyOpen &&
                         !isRapidHorizontalNav.value &&
                         trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD &&
+                        // An expanding-poster card plays its trailer itself, never in the hero.
+                        // The hero is hidden on expanding / spotlight rows, so its trailer stays off.
+                        !expandModeState.value &&
                         !heroTrailerUrlsState.value.first.isNullOrBlank()
                 }
             }
@@ -895,6 +1058,7 @@ fun ModernHomeContent(
                     val collectionPlaybackKey = collectionHeroVideoPlaybackKeyState.value
                     isScrollStoppedState.value &&
                         !isSidebarExpanded.value &&
+                        !com.nuvio.tv.ui.components.OpenWindows.anyOpen &&
                         !collectionUrl.isNullOrBlank() &&
                         collectionPlaybackKey != null &&
                         endedCollectionHeroVideoPlaybackKey != collectionPlaybackKey
@@ -956,7 +1120,9 @@ fun ModernHomeContent(
             val heroSceneStateLambda = remember {
                 {
                     val currentLive = latestLiveHeroSceneState.value.value
-                    val isScrolling = latestVerticalRowListState.isScrollInProgress
+                    // Only a held key freezes the hero. The vertical scroll is a slow spring with
+                    // a long tail now, and freezing for all of it made the hero lag behind focus.
+                    val isScrolling = isFastScrolling.value
                     val isRapidNav = isRapidHorizontalNav.value
                     stableHeroRef[0] = nextStableHeroSceneState(
                         currentLive = currentLive,
@@ -991,12 +1157,22 @@ fun ModernHomeContent(
                 }
             }
             val heroBackdropHeight = remember(screenHeight, rowsViewportHeight, rowTitleHeight) { (screenHeight - rowsViewportHeight + rowTitleHeight + 14.dp).coerceAtMost(screenHeight) }
-            val verticalRowBringIntoViewSpec = remember(localDensity, defaultBringIntoViewSpec) {
-                val topInsetPx = with(localDensity) { MODERN_ROW_HEADER_FOCUS_INSET.toPx() }
+            // The rows list always covers the whole screen; its top band (the hero's) is content
+            // padding. Only the scroll moves the rows, never a resize.
+            val heroBandHeight = remember(screenHeight, rowsViewportHeight) { screenHeight - rowsViewportHeight }
+            val verticalRowBringIntoViewSpec = remember(localDensity, defaultBringIntoViewSpec, heroHiddenTopState, rowLiftedState, screenHeight, heroBandHeight) {
+                val normalTopInsetPx = with(localDensity) { (heroBandHeight + MODERN_ROW_HEADER_FOCUS_INSET).toPx() }
+                val screenHeightPx = with(localDensity) { screenHeight.toPx() }
+                val rowLiftPx = with(localDensity) { LARGE_TIMELINE_ROW_LIFT.toPx() }
                 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
                 object : BringIntoViewSpec {
-                    override val scrollAnimationSpec: AnimationSpec<Float> = defaultBringIntoViewSpec.scrollAnimationSpec
+                    // The same spring as the rows (Legacy NV_MOLA2_SCROLL drives both axes): it
+                    // chases a new target without restarting, so holding Down glides instead
+                    // of stuttering from row to row.
+                    override val scrollAnimationSpec: AnimationSpec<Float> = LEGACY_ROW_SCROLL_SPRING
                     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                        val topInsetPx = heroHiddenTopState.value?.let { screenHeightPx * it }
+                            ?: if (rowLiftedState.value) normalTopInsetPx - rowLiftPx else normalTopInsetPx
                         val currentLeadingEdge = offset
                         if (abs(currentLeadingEdge - topInsetPx) < 1f) return 0f
                         val distance = currentLeadingEdge - topInsetPx
@@ -1017,6 +1193,63 @@ fun ModernHomeContent(
                     if (fullScreenBackdrop) screenHeight.roundToPx()
                     else heroBackdropHeight.roundToPx()
                 }.coerceAtLeast(1)
+            }
+
+            // Collection cards are not titles, so nothing warmed their hero art: the backdrop and
+            // logo only started downloading once the card had focus. Only near the focus, so the
+            // queue never fills with art far away (that slowed the focused title's own hero):
+            // collection rows next to the focused row go to the disk cache, and the focused
+            // collection row's cards around the focus are decoded into memory, both at the hero's
+            // own request sizes (same cache keys).
+            val heroPrefetchContext = LocalContext.current
+            val heroLogoWidthPx = with(localDensity) { 220.dp.roundToPx() }
+            val heroLogoHeightPx = with(localDensity) { 100.dp.roundToPx() }
+            fun collectionHeroRequests(item: ModernCarouselItem, toMemory: Boolean): List<ImageRequest> {
+                val hero = item.heroPreview
+                // Disk-only warming still decodes the image: at hero size that was megabytes of
+                // bitmap per card, thrown away at once (GC churn on a 2 GB box). The disk cache
+                // keeps the downloaded file whatever the decode size, so decode it tiny.
+                fun ImageRequest.Builder.sized(w: Int, h: Int) =
+                    if (toMemory) size(width = w, height = h) else size(width = 64, height = 64)
+                val memory = if (toMemory) CachePolicy.ENABLED else CachePolicy.DISABLED
+                return listOfNotNull(
+                    firstNonBlank(hero.backdrop, hero.imageUrl, hero.poster)?.let { url ->
+                        ImageRequest.Builder(heroPrefetchContext).data(url)
+                            .sized(heroMediaWidthPx, heroMediaHeightPx)
+                            .memoryCachePolicy(memory).build()
+                    },
+                    hero.logo?.takeIf { it.isNotBlank() }?.let { url ->
+                        ImageRequest.Builder(heroPrefetchContext).data(url)
+                            .sized(heroLogoWidthPx, heroLogoHeightPx)
+                            .memoryCachePolicy(memory).build()
+                    }
+                )
+            }
+            IsolatedReadScope {
+                val focusedRowKey = activeRowKey.value
+                val focusedIndex = activeItemIndex.intValue
+                LaunchedEffect(focusedRowKey, heroMediaWidthPx, heroMediaHeightPx) {
+                    val rows = carouselRows.list
+                    val at = rows.indexOfFirst { it.key == focusedRowKey }
+                    if (at < 0) return@LaunchedEffect
+                    delay(600) // let the focused title's own hero go first
+                    val loader = heroPrefetchContext.imageLoader
+                    for (r in listOf(at + 1, at - 1)) {
+                        val items = rows.getOrNull(r)?.items?.list ?: continue
+                        items.take(COLLECTION_HERO_PREFETCH_ROW_ITEMS)
+                            .filter { it.payload is ModernPayload.CollectionFolder }
+                            .forEach { item -> collectionHeroRequests(item, toMemory = false).forEach(loader::enqueue) }
+                    }
+                }
+                LaunchedEffect(focusedRowKey, focusedIndex, heroMediaWidthPx, heroMediaHeightPx) {
+                    val items = focusedRowKey?.let { rowByKey[it] }?.items?.list ?: return@LaunchedEffect
+                    val loader = heroPrefetchContext.imageLoader
+                    for (i in (focusedIndex + 1)..(focusedIndex + 2)) {
+                        val item = items.getOrNull(i) ?: continue
+                        if (item.payload !is ModernPayload.CollectionFolder) continue
+                        collectionHeroRequests(item, toMemory = true).forEach(loader::enqueue)
+                    }
+                }
             }
 
             val heroMediaModifier = remember(heroBackdropHeight, screenHeight, fullScreenBackdrop) {
@@ -1058,15 +1291,31 @@ fun ModernHomeContent(
                 stopHeroTrailer.value = onTrailerEndedLambda
             }
 
+            // Expanding / spotlight row in focus: the hero fades out and the rows' cut line rises
+            // to the top of the screen. Same spring as the vertical scroll (Legacy derives all of
+            // it from one clock), so hero, cut and rows move together instead of on two curves.
+            val expandProgressState = androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (expandModeState.value) 1f else 0f,
+                animationSpec = LEGACY_ROW_SCROLL_SPRING,
+                label = "expandModeProgress"
+            )
+            val heroAlphaState = remember(expandProgressState) {
+                derivedStateOf { (1f - expandProgressState.value).coerceIn(0f, 1f) }
+            }
+
             ModernHeroSection(
                 heroSceneState = heroSceneStateLambda,
                 isFullScreen = isFullScreenLambda,
                 heroMediaWidthPx = heroMediaWidthPx,
                 heroMediaHeightPx = heroMediaHeightPx,
-                modifier = heroMediaModifier,
+                modifier = heroMediaModifier.graphicsLayer { alpha = heroAlphaState.value },
                 onTrailerEnded = onTrailerEndedLambda,
                 onFirstFrameRendered = onFirstFrameRenderedLambda
             )
+
+            // Stays on when an expanding / spotlight row hides the hero, so those rows are lit by
+            // the focused poster's colour too.
+            com.nuvio.tv.ui.components.AmbientAccentGlow(modifier = Modifier.matchParentSize())
 
             val heroMetadataModifier = remember(rowHorizontalPadding, rowsViewportHeight) {
                 Modifier
@@ -1090,7 +1339,9 @@ fun ModernHomeContent(
                 mdbListShowOnHero = uiState.mdbListShowOnHero,
                 mdbListRatingOrder = uiState.mdbListRatingOrder,
                 descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
-                modifier = heroMetadataModifier
+                modifier = heroMetadataModifier.graphicsLayer {
+                    alpha = if (showAllFocused.value) 0f else heroAlphaState.value
+                }
             )
 
             val latestOnFocusedRowKeyChanged by rememberUpdatedState(onFocusedRowKeyChanged)
@@ -1120,8 +1371,10 @@ fun ModernHomeContent(
                     pendingRowFocusIndex.value = null
                 }
             }
+            val onShowAllFocusedLambda = remember { { showAllFocused.value = true } }
             val onRowItemFocusedInternalLambda = remember(onRowItemFocusedPassedDown) {
                 { rowKey: String, index: Int, isCw: Boolean ->
+                    showAllFocused.value = false
                     onRowItemFocusedPassedDown.value.invoke(rowKey, index, isCw)
                 }
             }
@@ -1137,88 +1390,132 @@ fun ModernHomeContent(
             val stableOnItemFocus = remember(onItemFocus) { { item: MetaPreview -> onItemFocus(item) } }
             val stableOnPreloadAdjacentItem = remember(onPreloadAdjacentItem) { { item: MetaPreview -> onPreloadAdjacentItem(item) } }
 
-            ModernHomeRowsList(
-                carouselRows = carouselRows,
-                verticalRowListState = verticalRowListState,
-                focusedItemByRow = stableFocusedItemByRow,
-                rowListStates = stableRowListStates,
-                loadMoreRequestedTotals = stableLoadMoreRequestedTotals,
-                focusState = focusState,
-                activeRowKey = activeRowKey,
-                activeItemIndex = activeItemIndex,
-                isFastScrolling = isFastScrolling,
-                onFastScrollingChanged = onFastScrollingChangedLambda,
-                contentFocusRequester = contentFocusRequester,
-                rowsViewportHeight = rowsViewportHeight,
-                catalogBottomPadding = NuvioTheme.spacing.none,
-                verticalRowBringIntoViewSpec = verticalRowBringIntoViewSpec,
-                onRowItemFocusedInternal = onRowItemFocusedInternalLambda,
-                onNavigateToDetail = onNavigateToDetail,
-                onNavigateToFolderDetail = onNavigateToFolderDetail,
-                onLoadMoreCatalog = onLoadMoreCatalog,
-                onContinueWatchingClick = onContinueWatchingClick,
-                onContinueWatchingOptions = onContinueWatchingOptionsLambda,
-                onRequestLazyCatalogLoad = stableOnRequestLazyCatalogLoad,
-                onBackdropInteraction = onBackdropInteractionLambda,
-                onItemFocus = stableOnItemFocus,
-                onPreloadAdjacentItem = stableOnPreloadAdjacentItem,
-                onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChangeLambda,
-                isCatalogItemWatched = isCatalogItemWatched,
-                onCatalogItemLongPress = onCatalogItemLongPress,
-                enrichedCardArtStore = enrichedCardArtStore,
-                targetFocusStore = targetFocusStore,
-                onRapidHorizontalNavChange = onRapidHorizontalNavChangeLambda,
-                trailerPreviewUrls = stableTrailerPreviewUrls,
-                trailerPreviewAudioUrls = stableTrailerPreviewAudioUrls,
-                useLandscapePosters = useLandscapePosters,
-                alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
-                showLabels = uiState.posterLabelsEnabled,
-                posterCardCornerRadius = posterCardCornerRadius,
-                focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
-                effectiveExpandEnabled = effectiveExpandEnabled,
-                effectiveAutoplayEnabled = effectiveAutoplayEnabled,
-                trailerPlaybackTarget = trailerPlaybackTarget,
-                expandedCatalogFocusKey = expandedCatalogFocusKey,
-                expandedTrailerPreviewUrl = stableExpandedTrailerPreviewUrl,
-                expandedTrailerPreviewAudioUrl = stableExpandedTrailerPreviewAudioUrl,
-                portraitCatalogCardWidth = portraitCatalogCardWidth,
-                portraitCatalogCardHeight = portraitCatalogCardHeight,
-                landscapeCatalogCardWidth = landscapeCatalogCardWidth,
-                landscapeCatalogCardHeight = landscapeCatalogCardHeight,
-                continueWatchingCardWidth = continueWatchingCardWidth,
-                continueWatchingCardHeight = continueWatchingCardHeight,
-                blurUnwatchedEpisodes = uiState.blurUnwatchedEpisodes,
-                useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
-                continueWatchingCardStyle = continueWatchingStyle,
-                continueWatchingCornerRadius = uiState.posterCardCornerRadiusDp.dp,
-                pendingRowFocusKey = pendingRowFocusKey,
-                pendingRowFocusIndex = pendingRowFocusIndex,
-                pendingRowFocusNonce = pendingRowFocusNonce,
-                onPendingRowFocusCleared = onPendingRowFocusClearedLambda,
-                onActiveRowKeyChange = onActiveRowKeyChangeLambda,
-                onActiveItemIndexChange = onActiveItemIndexChangeLambda,
-                lastHeroNavigationAtMs = lastHeroNavigationAtMs,
-                onLastHeroNavigationAtMsChange = onLastHeroNavigationAtMsChangeLambda,
-                onHeroFocusSettleDelayChange = onHeroFocusSettleDelayChangeLambda,
-                lastFocusedContinueWatchingIndex = lastFocusedContinueWatchingIndex,
-                onLastFocusedContinueWatchingIndexChange = onLastFocusedContinueWatchingIndexChangeLambda,
-                focusedCatalogSelection = focusedCatalogSelection,
-                onFocusedCatalogSelectionChange = onFocusedCatalogSelectionChangeLambda,
-                focusedHeroMediaNonce = focusedHeroMediaNonce,
-                onFocusedHeroMediaNonceChange = onFocusedHeroMediaNonceChangeLambda,
-                onExpansionInteractionNonceChange = onExpansionInteractionNonceChangeLambda,
-                blockLeftOnFirstExpandedItem = blockLeftOnFirstExpandedItem,
-                isVerticalRowsScrollingState = isVerticalRowsScrollingState,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .onFocusChanged { contentHasFocus.value = it.hasFocus }
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalRowSizeRequest provides openRowSizeMenu,
+                LocalExpandRowTrailerDelayMs provides uiState.trailerDelaySeconds.coerceAtLeast(0) * 1000L,
+                LocalWideExpandRowKey provides wideExpandRowKey
+            ) {
+                ModernHomeRowsList(
+                    carouselRows = carouselRows,
+                    verticalRowListState = verticalRowListState,
+                    focusedItemByRow = stableFocusedItemByRow,
+                    rowListStates = stableRowListStates,
+                    loadMoreRequestedTotals = stableLoadMoreRequestedTotals,
+                    focusState = focusState,
+                    activeRowKey = activeRowKey,
+                    activeItemIndex = activeItemIndex,
+                    isFastScrolling = isFastScrolling,
+                    onFastScrollingChanged = onFastScrollingChangedLambda,
+                    contentFocusRequester = contentFocusRequester,
+                    rowsViewportHeight = rowsViewportHeight,
+                    listHeight = { screenHeight },
+                    heroBand = heroBandHeight,
+                    expandProgress = { expandProgressState.value },
+                    catalogBottomPadding = NuvioTheme.spacing.none,
+                    verticalRowBringIntoViewSpec = verticalRowBringIntoViewSpec,
+                    onRowItemFocusedInternal = onRowItemFocusedInternalLambda,
+                    onNavigateToDetail = onNavigateToDetail,
+                    onNavigateToFolderDetail = onNavigateToFolderDetail,
+                    onLoadMoreCatalog = onLoadMoreCatalog,
+                    onContinueWatchingClick = onContinueWatchingClick,
+                    onContinueWatchingOptions = onContinueWatchingOptionsLambda,
+                    onRequestLazyCatalogLoad = stableOnRequestLazyCatalogLoad,
+                    onBackdropInteraction = onBackdropInteractionLambda,
+                    onItemFocus = stableOnItemFocus,
+                    onPreloadAdjacentItem = stableOnPreloadAdjacentItem,
+                    onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChangeLambda,
+                    onShowAllFocused = onShowAllFocusedLambda,
+                    isCatalogItemWatched = isCatalogItemWatched,
+                    onCatalogItemLongPress = onCatalogItemLongPress,
+                    onCatalogRowLongPress = onCatalogRowLongPress,
+                    enrichedCardArtStore = enrichedCardArtStore,
+                    targetFocusStore = targetFocusStore,
+                    onRapidHorizontalNavChange = onRapidHorizontalNavChangeLambda,
+                    trailerPreviewUrls = stableTrailerPreviewUrls,
+                    trailerPreviewAudioUrls = stableTrailerPreviewAudioUrls,
+                    useLandscapePosters = useLandscapePosters,
+                    alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
+                    showLabels = uiState.posterLabelsEnabled,
+                    posterCardCornerRadius = posterCardCornerRadius,
+                    focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
+                    effectiveExpandEnabled = effectiveExpandEnabled,
+                    effectiveAutoplayEnabled = effectiveAutoplayEnabled,
+                    trailerPlaybackTarget = trailerPlaybackTarget,
+                    expandedCatalogFocusKey = expandedCatalogFocusKey,
+                    expandedTrailerPreviewUrl = stableExpandedTrailerPreviewUrl,
+                    expandedTrailerPreviewAudioUrl = stableExpandedTrailerPreviewAudioUrl,
+                    portraitCatalogCardWidth = portraitCatalogCardWidth,
+                    portraitCatalogCardHeight = portraitCatalogCardHeight,
+                    landscapeCatalogCardWidth = landscapeCatalogCardWidth,
+                    landscapeCatalogCardHeight = landscapeCatalogCardHeight,
+                    continueWatchingCardWidth = continueWatchingCardWidth,
+                    continueWatchingCardHeight = continueWatchingCardHeight,
+                    blurUnwatchedEpisodes = uiState.blurUnwatchedEpisodes,
+                    useEpisodeThumbnails = uiState.useEpisodeThumbnailsInCw,
+                    continueWatchingCardStyle = continueWatchingStyle,
+                    continueWatchingCornerRadius = uiState.posterCardCornerRadiusDp.dp,
+                    pendingRowFocusKey = pendingRowFocusKey,
+                    pendingRowFocusIndex = pendingRowFocusIndex,
+                    pendingRowFocusNonce = pendingRowFocusNonce,
+                    onPendingRowFocusCleared = onPendingRowFocusClearedLambda,
+                    onActiveRowKeyChange = onActiveRowKeyChangeLambda,
+                    onActiveItemIndexChange = onActiveItemIndexChangeLambda,
+                    lastHeroNavigationAtMs = lastHeroNavigationAtMs,
+                    onLastHeroNavigationAtMsChange = onLastHeroNavigationAtMsChangeLambda,
+                    onHeroFocusSettleDelayChange = onHeroFocusSettleDelayChangeLambda,
+                    lastFocusedContinueWatchingIndex = lastFocusedContinueWatchingIndex,
+                    onLastFocusedContinueWatchingIndexChange = onLastFocusedContinueWatchingIndexChangeLambda,
+                    focusedCatalogSelection = focusedCatalogSelection,
+                    onFocusedCatalogSelectionChange = onFocusedCatalogSelectionChangeLambda,
+                    focusedHeroMediaNonce = focusedHeroMediaNonce,
+                    onFocusedHeroMediaNonceChange = onFocusedHeroMediaNonceChangeLambda,
+                    onExpansionInteractionNonceChange = onExpansionInteractionNonceChangeLambda,
+                    blockLeftOnFirstExpandedItem = blockLeftOnFirstExpandedItem,
+                    onUpFromFirstRow = onUpFromFirstRow,
+                    isVerticalRowsScrollingState = isVerticalRowsScrollingState,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .onFocusChanged { contentHasFocus.value = it.hasFocus }
+                )
+            }
+    }
+
+    // A collection card is not a title: its long press offers the row's own settings,
+    // floating next to the card like the poster menu.
+    val rowSizeMenu = rowSizeMenuState.value
+    if (rowSizeMenu != null) {
+        val strRowStyle = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.home_row_style)
+        val strCardSize = androidx.compose.ui.res.stringResource(com.nuvio.tv.R.string.row_size_title)
+        PosterQuickLook(
+            title = rowSizeMenu.second,
+            meta = null,
+            actions = listOf(
+                QuickAction(label = strRowStyle, icon = QuickIcons.RowStyle) {
+                    rowSizeMenuState.value = null
+                    onOpenRowStyle(rowSizeMenu.first)
+                },
+                QuickAction(label = strCardSize, icon = QuickIcons.CardSize) {
+                    rowSizeMenuState.value = null
+                    rowSizeDialogState.value = rowSizeMenu
+                }
+            ),
+            onDismiss = { rowSizeMenuState.value = null }
+        )
+    }
+    val rowSizeDialog = rowSizeDialogState.value
+    if (rowSizeDialog != null) {
+        com.nuvio.tv.ui.components.RowSizeDialog(
+            title = rowSizeDialog.second,
+            rowKey = LocalRowSizeKeyPrefix.current + rowSizeDialog.first,
+            onDismiss = { rowSizeDialogState.value = null }
+        )
     }
 
     val selectedOptionsItem = optionsItem.value
     if (selectedOptionsItem != null) {
         ContinueWatchingOptionsDialog(
             item = selectedOptionsItem,
+            sizeRowKey = MODERN_CONTINUE_WATCHING_ROW_KEY,
             onDismiss = { optionsItem.value = null },
             onRemove = {
                 val targetIndex = if (uiState.continueWatchingItems.size <= 1) null
@@ -1291,4 +1588,16 @@ private fun ModernHeroSection(
 @Composable
 private fun IsolatedReadScope(content: @Composable () -> Unit) {
     content()
+}
+
+
+/** Feeds the focused carousel item's poster to the dynamic accent. Reads the state here so only this scope recomposes. */
+@Composable
+private fun ModernHeroAccentFollower(activeItem: androidx.compose.runtime.State<ModernCarouselItem?>) {
+    val hero = activeItem.value?.heroPreview
+    val pickedLogo = com.nuvio.tv.core.artwork.ArtworkChoices.forId(activeItem.value?.metaPreview?.id)?.logo
+    com.nuvio.tv.ui.theme.PosterAccentEffect(
+        imageUrl = hero?.poster ?: hero?.backdrop,
+        logoUrl = pickedLogo ?: hero?.logo
+    )
 }

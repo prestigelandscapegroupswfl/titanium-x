@@ -5,7 +5,17 @@
 
 package com.nuvio.tv.ui.components
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.Alignment
+import androidx.tv.material3.Icon
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +72,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.glass.OverlayGlass
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -84,6 +95,8 @@ fun SynopsisDescription(
     onTruncationChanged: (Boolean) -> Unit = {}
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    // "Read more" opens the text in place, below; pressing again folds it back.
+    var expanded by remember(description) { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val highlightInset = 12.dp
     val readMoreLabel = stringResource(R.string.hero_synopsis_read_more)
@@ -131,14 +144,7 @@ fun SynopsisDescription(
                             isFocused = it.isFocused
                             if (it.isFocused) onFocused()
                         }
-                        .background(
-                            color = if (isFocused) {
-                                Color.White.copy(alpha = 0.10f)
-                            } else {
-                                Color.Transparent
-                            },
-                            shape = RoundedCornerShape(8.dp)
-                        )
+                        // No box around the text on focus: the "Read more" pill below shows it.
                         .then(
                             if (upFocusRequester != null || downFocusRequester != null) {
                                 Modifier.focusProperties {
@@ -152,7 +158,7 @@ fun SynopsisDescription(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
-                            onClick = onShowFullDescription
+                            onClick = { expanded = !expanded }
                         )
                         .semantics { role = Role.Button; contentDescription = readMoreLabel }
                         .padding(horizontal = highlightInset, vertical = 8.dp)
@@ -165,20 +171,48 @@ fun SynopsisDescription(
                 text = description,
                 style = textStyle,
                 color = NuvioTheme.colors.TextPrimary,
-                maxLines = maxLines,
-                overflow = TextOverflow.Ellipsis
+                maxLines = if (expanded) Int.MAX_VALUE else maxLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.animateContentSize()
             )
             if (isTruncated) {
-                Text(
-                    text = stringResource(R.string.hero_synopsis_read_more),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (isFocused) {
-                        NuvioTheme.colors.TextPrimary
-                    } else {
-                        NuvioTheme.extendedColors.textSecondary
-                    },
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                // Set apart from the text: its own small pill with an arrow, after a gap. Plain dark
+                // glass until focused, then the colours and ring of the focused Play button.
+                val pillShape = RoundedCornerShape(50)
+                Row(
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .background(
+                            color = if (isFocused) NuvioTheme.colors.SecondaryVariant else OverlayGlass.copy(alpha = 0.90f),
+                            shape = pillShape
+                        )
+                        .border(
+                            border = if (isFocused) {
+                                NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
+                            } else {
+                                BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
+                            },
+                            shape = pillShape
+                        )
+                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val pillText = if (isFocused) NuvioTheme.colors.OnSecondaryVariant else Color.White
+                    Text(
+                        text = stringResource(
+                            if (expanded) R.string.hero_synopsis_show_less else R.string.hero_synopsis_read_more
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = pillText
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = pillText,
+                        modifier = Modifier.padding(start = 2.dp).size(18.dp)
+                    )
+                }
             }
         }
     }

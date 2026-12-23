@@ -2,12 +2,15 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.tmdb.TmdbApiKey
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
+import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.local.ContinueWatchingEnrichmentCache
 import com.nuvio.tv.data.trailer.TrailerService
 import com.nuvio.tv.domain.model.TmdbSettings
 import com.nuvio.tv.domain.repository.MetaRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +22,7 @@ import javax.inject.Inject
 @HiltViewModel
 class TmdbSettingsViewModel @Inject constructor(
     private val dataStore: TmdbSettingsDataStore,
+    private val tmdbApi: TmdbApi,
     private val trailerService: TrailerService,
     private val metaRepository: MetaRepository,
     private val cwEnrichmentCache: ContinueWatchingEnrichmentCache
@@ -33,7 +37,24 @@ class TmdbSettingsViewModel @Inject constructor(
                 _uiState.update { it.fromSettings(settings) }
             }
         }
+        viewModelScope.launch {
+            dataStore.apiKey.collectLatest { key -> _uiState.update { it.copy(apiKey = key) } }
+        }
     }
+
+    internal suspend fun checkApiKey(key: String): ApiKeyCheck = try {
+        if (!TmdbApiKey.isUsable(key)) ApiKeyCheck.INVALID else when (tmdbApi.checkApiKey(key).code()) {
+            in 200..299 -> ApiKeyCheck.VALID
+            401, 403 -> ApiKeyCheck.INVALID
+            else -> ApiKeyCheck.UNKNOWN
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        ApiKeyCheck.UNKNOWN
+    }
+
+    suspend fun saveApiKey(key: String) = dataStore.setApiKey(key)
 
     fun onEvent(event: TmdbSettingsEvent) {
         when (event) {
@@ -72,6 +93,8 @@ class TmdbSettingsViewModel @Inject constructor(
 }
 
 data class TmdbSettingsUiState(
+    /** null until read, so the row does not flash "No key". */
+    val apiKey: String? = null,
     val enabled: Boolean = false,
     val modernHomeEnabled: Boolean = false,
     val enrichContinueWatching: Boolean = true,

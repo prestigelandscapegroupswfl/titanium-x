@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
+import androidx.compose.ui.layout.onPlaced
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -43,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.nuvio.tv.R
 import androidx.tv.material3.Border
@@ -109,6 +112,8 @@ fun GridContentCard(
     var isFocused by remember { mutableStateOf(false) }
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
+    // For the long-press quick look, which grows out of this card's rectangle.
+    val cardCoordinates = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
 
     Column(
         modifier = modifier
@@ -150,11 +155,13 @@ fun GridContentCard(
                     isFocused = state.isFocused
                     if (state.isFocused) onFocused()
                 }
+                .onPlaced { cardCoordinates[0] = it }
                 .onPreviewKeyEvent { event ->
                     val native = event.nativeKeyEvent
                     if (native.action == AndroidKeyEvent.ACTION_DOWN && onLongPress != null) {
                         if (native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
                             longPressTriggered = true
+                            com.nuvio.tv.ui.screens.home.PosterAnchor.capture(cardCoordinates[0])
                             onLongPress()
                             return@onPreviewKeyEvent true
                         }
@@ -162,6 +169,7 @@ fun GridContentCard(
                     if (onLongPress != null &&
                         longPressKeyTracker.handle(native, ::isSelectKey) {
                             longPressTriggered = true
+                            com.nuvio.tv.ui.screens.home.PosterAnchor.capture(cardCoordinates[0])
                             onLongPress()
                         }
                     ) {
@@ -194,7 +202,8 @@ fun GridContentCard(
                     .nuvioCardDepth(
                         shape = cardShape,
                         surface = depthSurface,
-                        style = cardDepthStyle
+                        style = cardDepthStyle,
+                        focused = isFocused
                     )
             ) {
                 val context = LocalContext.current
@@ -264,7 +273,7 @@ fun GridContentCard(
                         val logoRequest = remember(item.logo) {
                             ImageRequest.Builder(context)
                                 .data(item.logo)
-                                .crossfade(true)
+                                .crossfade(!UiEffects.lightMode.value)
                                 .build()
                         }
                         AsyncImage(
@@ -325,7 +334,7 @@ fun GridContentCard(
                     val logoRequest = remember(item.logo) {
                         ImageRequest.Builder(context)
                             .data(item.logo)
-                            .crossfade(true)
+                            .crossfade(!UiEffects.lightMode.value)
                             .build()
                     }
                     AsyncImage(
@@ -388,3 +397,4 @@ private fun isSelectKey(keyCode: Int): Boolean {
         keyCode == AndroidKeyEvent.KEYCODE_ENTER ||
         keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
 }
+

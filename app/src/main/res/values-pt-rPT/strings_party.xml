@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Demasiadas tentativas. Tenta novamente daqui a alguns minutos.</string>
     <string name="party_error_network">Não foi possível aceder à sessão de grupo. Verifica a tua ligação.</string>
     <string name="party_source">Fonte do grupo</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">Apenas eu posso controlar a reprodução</string>
     <string name="party_host_only_description">Os outros ainda podem pausar ou retroceder para si próprios.</string>
     <string name="party_host_only_note">Apenas o anfitrião pode controlar a reprodução</string>

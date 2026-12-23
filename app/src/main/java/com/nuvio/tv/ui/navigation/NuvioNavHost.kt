@@ -24,6 +24,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -97,6 +99,8 @@ fun NuvioNavHost(
             }
         }
     }
+    // Canlı TV (NuvioPlusIPTV): "Kanallar yükleniyor…" hapı; uygulama arka plana geçince Canlı TV sesini durdurur.
+    com.nuvio.tv.livetv.ui.LiveTvLoadingHost(navController)
 }
 
 // Root destinations carry the legacy sidebar inset themselves so the NavHost container
@@ -121,6 +125,8 @@ private fun PlaybackNavHost(
     hideBuiltInHeaders: Boolean,
     discoverIsRoot: Boolean
 ) {
+    // Canlı TV: üst çubuk yüzen gezinme hapının yanından başlar.
+    androidx.compose.runtime.SideEffect { com.nuvio.tv.livetv.mui.MuiChrome.reserveNavPill = hideBuiltInHeaders }
     val playbackAvailability = LocalPlaybackAvailability.current
     val context = LocalContext.current
     val backgroundTrailerController = LocalBackgroundTrailerController.current
@@ -170,6 +176,9 @@ private fun PlaybackNavHost(
                 ?.toBooleanStrictOrNull() == true
             if (isStreamToPlayer(from, to) && isAutoPlayNav) {
                 EnterTransition.None
+            } else if (isZoomIntoDetail(from, to)) {
+                fadeIn(animationSpec = tween(DETAIL_ZOOM_MS)) +
+                    scaleIn(animationSpec = tween(DETAIL_ZOOM_MS), initialScale = 0.94f)
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
             }
@@ -208,6 +217,9 @@ private fun PlaybackNavHost(
                 ?.toBooleanStrictOrNull() == true
             if (isPlayerToStream(from, to) && isAutoPlayNav) {
                 ExitTransition.None
+            } else if (isZoomIntoDetail(to, from)) {
+                fadeOut(animationSpec = tween(DETAIL_ZOOM_MS)) +
+                    scaleOut(animationSpec = tween(DETAIL_ZOOM_MS), targetScale = 0.94f)
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
             }
@@ -1064,6 +1076,20 @@ private fun PlaybackNavHost(
                         }
                     }
 
+                    // Left mid-title: straight back to home, where the status island holds the
+                    // title for a one-press resume (Nuvio Legacy's flow). Rebuilding the details
+                    // page underneath was the slow, stuttering part of leaving the player.
+                    val exitToHome = com.nuvio.tv.core.island.StatusIsland.exitToHome.value &&
+                        !playbackCompleted &&
+                        contentId.isNotBlank()
+                    if (playbackCompleted && contentId.isNotBlank()) {
+                        com.nuvio.tv.core.island.StatusIsland.clearResumeIf(contentId)
+                    }
+                    if (exitToHome && navController.currentBackStack.value.any { it.destination.route == Screen.Home.route }) {
+                        com.nuvio.tv.core.island.StatusIsland.setResume(contentId)
+                        navController.popBackStack(Screen.Home.route, inclusive = false)
+                        return@PlayerScreen
+                    }
                     when {
                         playbackCompleted && contentId.isNotBlank() -> {
                             returnToDetail()
@@ -1346,6 +1372,63 @@ private fun PlaybackNavHost(
             )
         }
 
+        // Canlı TV (NuvioPlusIPTV'nin modern görünümü): menünün sayfası; tam ekranda menü payı sıfırlanır.
+        composable(Screen.LiveTv.route) {
+            val liveTvFullscreenActive by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
+            val liveTvFullscreen = liveTvFullscreenActive || com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
+            val inset = if (liveTvFullscreen) 0.dp else LocalRootContentInset.current
+            Box(modifier = Modifier.padding(start = inset)) {
+                com.nuvio.tv.livetv.mui.MuiLiveTvScreen(
+                    // Yalnızca bunlar rehberin üstüne açılıp ona döner; başka yere gitmek Canlı TV'den çıkmaktır.
+                    leftLiveTv = {
+                        navController.currentDestination?.route !in setOf(
+                            Screen.LiveTvPlayer.route, Screen.LiveTvSettings.route, Screen.Search.route
+                        )
+                    },
+                    onOpenSettings = { navController.navigate(Screen.LiveTvSettings.route) },
+                    // Kayıt ve çoklu ekran alınmadı (girişleri gizli).
+                    onOpenRecordings = {},
+                    onOpenMultiview = {},
+                    onOpenSportsMultiview = { _, _ -> },
+                    reserveNavPill = hideBuiltInHeaders,
+                    onFindInNuvio = { navController.navigate(Screen.Search.route) { launchSingleTop = true } },
+                    onOpenNuvioTitle = { t ->
+                        navController.navigate(
+                            Screen.Detail.createRoute(
+                                itemId = t.id, itemType = t.type, addonBaseUrl = t.addonBaseUrl,
+                                returnFocusSeason = t.season, returnFocusEpisode = t.episode,
+                            )
+                        ) { launchSingleTop = true }
+                    },
+                    onReturnTo = { route ->
+                        if (!navController.popBackStack(route, inclusive = false)) {
+                            navController.navigate(route) { launchSingleTop = true }
+                        }
+                    },
+                    onReturnToSports = {},
+                )
+            }
+        }
+
+        composable(Screen.LiveTvPlayer.route) {
+            // Tam ekran rehberin içinde oluyor; bu rota rehberi tam ekranda açar.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                com.nuvio.tv.livetv.ui.LiveTvFullscreen.request()
+                if (!navController.popBackStack(Screen.LiveTv.route, inclusive = false)) {
+                    navController.navigate(Screen.LiveTv.route) {
+                        popUpTo(Screen.LiveTvPlayer.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+
+        composable(Screen.LiveTvSettings.route) {
+            com.nuvio.tv.ui.screens.settings.LiveTvSettingsScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
         rootComposable(Screen.Calendar.route) {
             CalendarScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
@@ -1395,6 +1478,11 @@ private fun PlaybackNavHost(
         }
 
         rootComposable(Screen.Settings.route) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.nuvio.tv.ui.screens.settings.LocalOpenLiveTvSettings provides {
+                    navController.navigate(Screen.LiveTvSettings.route) { launchSingleTop = true }
+                }
+            ) {
             SettingsScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,
                 onNavigateToAddons = { navController.navigate(Screen.AddonManager.route) },
@@ -1411,6 +1499,7 @@ private fun PlaybackNavHost(
                 },
                 onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) }
             )
+            }
         }
 
         composable(
@@ -1667,3 +1756,13 @@ private fun PlaybackNavHost(
         }
     }
 }
+
+
+private const val DETAIL_ZOOM_MS = 280
+
+/** Opening a title's page from a browse screen zooms it in softly ("Sayfa geçiş animasyonu"). */
+private fun isZoomIntoDetail(from: String, to: String): Boolean =
+    com.nuvio.tv.ui.theme.UiEffects.pageTransitions.value &&
+        !com.nuvio.tv.ui.theme.UiEffects.lightMode.value &&
+        to.startsWith("detail/") && !from.startsWith("detail/") &&
+        !from.startsWith("player/") && !from.startsWith("stream/")

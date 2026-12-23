@@ -177,7 +177,7 @@
     <string name="hero_director">导演：%1$s</string>
     <string name="hero_writer">编剧：%1$s</string>
     <string name="hero_play">播放</string>
-    <string name="hero_play_episode">播放 S%1$d E%2$d</string>
+    <string name="hero_play_episode">播放 S%1$d · E%2$d</string>
     <string name="hero_add_to_library">加入媒体库</string>
     <string name="hero_remove_from_library">从媒体库移除</string>
     <string name="hero_mark_watched">标记为已观看</string>
@@ -223,9 +223,9 @@
     <string name="playback_unavailable_message">在当前配置下，此标题无法播放。</string>
     <string name="detail_btn_play">播放</string>
     <string name="detail_btn_resume">继续播放</string>
-    <string name="detail_btn_play_episode">播放 S%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">继续播放 S%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">下一集 S%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">播放 S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">继续播放 S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">下一集 S%1$d · E%2$d</string>
     <string name="detail_tab_cast">创作者与演员</string>
     <string name="cast_role_creator">创作者</string>
     <string name="cast_role_director">导演</string>
@@ -237,7 +237,7 @@
     <string name="detail_more_like_this_powered_by_trakt">由 Trakt 提供</string>
     <string name="detail_comments_title">评论</string>
     <string name="detail_comments_subtitle">来自 Trakt 的评论</string>
-    <string name="detail_comments_subtitle_episode">来自 Trakt 对 S%1$dE%2$d 的评论</string>
+    <string name="detail_comments_subtitle_episode">来自 Trakt 对 S%1$d · E%2$d 的评论</string>
     <string name="detail_comments_mode_show">显示</string>
     <string name="detail_comments_mode_episode">剧集</string>
     <string name="detail_comments_mode_episode_change">切换剧集 (%1$s)</string>
@@ -1692,7 +1692,7 @@
     <string name="stream_player_internal">内置</string>
     <string name="stream_player_external">外部</string>
     <string name="stream_filter_all">全部</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
 
     <string name="player_no_external_player">找不到外部播放器</string>
     <string name="player_loading_preparing">正在准备流…</string>
@@ -1736,7 +1736,7 @@
     <string name="player_ends_at">结束于 %1$s</string>
     <string name="player_live_watched">直播  %1$s</string>
     <!-- 播放器 UI 中显示的季/集代码 -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_subtitle_delay">字幕延迟</string>
     <string name="player_error_title">播放错误</string>
     <string name="player_go_back">返回</string>

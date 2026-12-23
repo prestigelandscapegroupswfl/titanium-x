@@ -29,6 +29,8 @@ data class StreamScreenUiState(
     val year: String? = null,
     val addonStreams: List<AddonStreams> = emptyList(),
     val allStreams: List<Stream> = emptyList(),
+    /** The source on the "Recommended" card; it also stays in the list below. */
+    val recommended: RecommendedStream? = null,
     val selectedAddonFilter: String? = null, // null means "All"
     val filteredStreams: List<Stream> = emptyList(),
     val availableAddons: List<String> = emptyList(),
@@ -54,4 +56,10 @@ sealed class StreamScreenEvent {
 data class SharedStream(
     val hostName: String,
     val stream: Stream
+)
+
+/** [key] finds the stream in the current list, whose copies change as badges and links arrive. */
+data class RecommendedStream(
+    val key: String,
+    val reason: com.nuvio.tv.core.player.RecommendedSource.Reason
 )

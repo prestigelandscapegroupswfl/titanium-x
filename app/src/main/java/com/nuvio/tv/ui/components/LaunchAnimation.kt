@@ -205,8 +205,11 @@ private fun WindowLaunchAnimation(state: LaunchAnimationState, modifier: Modifie
     var composition by remember(state) { mutableStateOf<LottieComposition?>(null) }
     LaunchedEffect(state) {
         val result = withContext(Dispatchers.IO) {
-            runCatching { LottieCompositionFactory.fromRawResSync(context.applicationContext, state.resource, null).value }
-                .getOrNull()
+            runCatching {
+                LottieCompositionFactory.fromRawResSync(context.applicationContext, state.resource, null).value
+                    // NuvioTV fork: Alpha marks are base64 image layers; decode them for this drawable too.
+                    ?.also(::decodeLaunchAnimationImages)
+            }.getOrNull()
         }
         composition = result
         loaded.complete(result)

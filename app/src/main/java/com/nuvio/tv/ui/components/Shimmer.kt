@@ -6,7 +6,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -14,10 +17,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import com.nuvio.tv.ui.theme.UiEffects
+
+private const val LIGHT_MODE_LOADING_ALPHA = 0.6f
 
 @Composable
 fun Modifier.shimmer(active: Boolean = true): Modifier {
     if (!active) return this
+    val lightMode by UiEffects.lightMode.collectAsState()
+    // Light mode: still dimmed so a loading item can be told apart, but nothing moves.
+    if (lightMode) return alpha(LIGHT_MODE_LOADING_ALPHA)
     val progress = rememberInfiniteTransition(label = "shimmer").animateFloat(
         initialValue = 0f,
         targetValue = 1f,

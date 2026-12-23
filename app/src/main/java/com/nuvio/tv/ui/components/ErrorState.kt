@@ -1,24 +1,28 @@
+@file:OptIn(ExperimentalTvMaterial3Api::class)
+
 package com.nuvio.tv.ui.components
 
-import com.nuvio.tv.ui.theme.NuvioPrimitives
-import com.nuvio.tv.ui.theme.NuvioTheme
-
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text as CoreText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -26,294 +30,169 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.theme.NuvioTheme
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/**
+ * What went wrong in one sentence and what to do about it. The technical message (ids, the add-ons
+ * tried, their answers) only opens with "Details". A screen with its own look passes [icon] and [button].
+ */
 @Composable
 fun ErrorState(
     message: String,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: (@Composable () -> Unit)? = null,
+    button: @Composable (text: String, onClick: () -> Unit) -> Unit = { text, onClick -> ErrorStateButton(text, onClick) }
 ) {
-    val displayMessage = buildErrorStatePresentation(
-        message = message,
-        strings = rememberErrorStateStrings()
-    ).annotated
+    val context = LocalContext.current
+    val summary = remember(message, context) { summarizeError(context, message) }
+    var showDetails by remember(message) { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        CoreText(
-            text = displayMessage,
-            style = MaterialTheme.typography.bodyLarge,
-            color = NuvioTheme.colors.TextSecondary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-        Button(
-            onClick = onRetry,
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                focusedContentColor = NuvioTheme.colors.Primary
-            ),
-            shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
-        ) {
-            Text(stringResource(R.string.action_retry))
+        if (icon != null) {
+            icon()
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
         }
-    }
-}
-
-internal fun formatErrorStateMessage(message: String): String {
-    return buildErrorStatePresentation(
-        message = message,
-        strings = defaultErrorStateStrings()
-    ).text
-}
-
-internal fun buildErrorStateAnnotatedMessage(message: String): AnnotatedString {
-    return buildErrorStatePresentation(
-        message = message,
-        strings = defaultErrorStateStrings()
-    ).annotated
-}
-
-private data class ErrorStatePresentation(
-    val text: String,
-    val boldRanges: List<IntRange>
-) {
-    val annotated: AnnotatedString
-        get() = buildAnnotatedString {
-            append(text)
-            boldRanges.forEach { range ->
-                addStyle(
-                    style = SpanStyle(
-                        fontWeight = FontWeight.Bold,
-                        color = NuvioPrimitives.white
-                    ),
-                    start = range.first,
-                    end = range.last + 1
+        Text(
+            text = summary?.let { stringResource(it.title) }
+                ?: message.trim().ifBlank { stringResource(R.string.error_state_generic_issue) },
+            style = MaterialTheme.typography.titleMedium,
+            color = NuvioTheme.colors.TextPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = ERROR_TEXT_MAX_WIDTH)
+        )
+        if (summary != null) {
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+            Text(
+                text = summary.addonName?.let { stringResource(R.string.error_simple_hint_addon, it) }
+                    ?: stringResource(summary.hint),
+                style = MaterialTheme.typography.bodyLarge,
+                color = NuvioTheme.colors.TextSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = ERROR_TEXT_MAX_WIDTH)
+            )
+            if (showDetails) {
+                Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
+                Text(
+                    text = message.trim(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NuvioTheme.colors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = ERROR_DETAILS_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = ERROR_TEXT_MAX_WIDTH)
                 )
             }
         }
+        Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
+        Row(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+            button(stringResource(R.string.action_retry), onRetry)
+            if (summary != null) {
+                button(
+                    stringResource(
+                        if (showDetails) R.string.error_simple_hide_details else R.string.error_simple_details
+                    )
+                ) { showDetails = !showDetails }
+            }
+        }
+    }
 }
 
-private data class ErrorStateStrings(
-    val genericIssue: String,
-    val possibleFixFormat: String,
-    val retrySoonFix: String,
-    val noMetadataAnyAddonIssue: String,
-    val noMetadataAnyAddonFix: String,
-    val noSupportedMetadataPrefix: String,
-    val noAddonForIdPrefix: String,
-    val noSupportedMetadataFix: String,
-    val triedMetaAddonsPrefix: String,
-    val triedMetaAddonsFix: String,
-    val missingMetadataForIdIssue: String,
-    val missingMetadataForIdFix: String,
-    val addonUnreachableIssue: String,
-    val addonUnreachableFix: String,
-    val addonConnectionFailedIssue: String,
-    val addonConnectionFailedFix: String,
-    val addonTimeoutIssue: String,
-    val addonTimeoutFix: String,
-    val addonCleartextIssue: String,
-    val addonCleartextFix: String,
-    val addonGenericFix: String,
-    val addonIssueTemplate: String,
-    val metaNotFound: String
-)
+/** The same plain sentences as [ErrorState], for narrow panels without room for "Details". */
+@Composable
+internal fun simpleErrorText(message: String): String {
+    val context = LocalContext.current
+    val summary = remember(message, context) { summarizeError(context, message) } ?: return message
+    val hint = summary.addonName?.let { stringResource(R.string.error_simple_hint_addon, it) }
+        ?: stringResource(summary.hint)
+    return stringResource(summary.title) + " " + hint
+}
 
 @Composable
-private fun rememberErrorStateStrings(): ErrorStateStrings {
-    return ErrorStateStrings(
-        genericIssue = stringResource(R.string.error_state_generic_issue),
-        possibleFixFormat = stringResource(R.string.error_state_possible_fix, "%1\$s"),
-        retrySoonFix = stringResource(R.string.error_state_fix_retry_soon),
-        noMetadataAnyAddonIssue = stringResource(R.string.error_state_issue_no_metadata_any_addon),
-        noMetadataAnyAddonFix = stringResource(R.string.error_state_fix_no_metadata_any_addon),
-        noSupportedMetadataPrefix = stringResource(R.string.error_state_prefix_no_supported_metadata),
-        noAddonForIdPrefix = stringResource(R.string.error_state_prefix_no_addon_for_id),
-        noSupportedMetadataFix = stringResource(R.string.error_state_fix_no_supported_metadata),
-        triedMetaAddonsPrefix = stringResource(R.string.error_state_prefix_tried_meta_addons),
-        triedMetaAddonsFix = stringResource(R.string.error_state_fix_tried_meta_addons),
-        missingMetadataForIdIssue = stringResource(R.string.error_state_issue_missing_metadata_for_id),
-        missingMetadataForIdFix = stringResource(R.string.error_state_fix_missing_metadata_for_id),
-        addonUnreachableIssue = stringResource(R.string.error_state_issue_addon_unreachable),
-        addonUnreachableFix = stringResource(R.string.error_state_fix_addon_unreachable),
-        addonConnectionFailedIssue = stringResource(R.string.error_state_issue_addon_connection_failed),
-        addonConnectionFailedFix = stringResource(R.string.error_state_fix_addon_connection_failed),
-        addonTimeoutIssue = stringResource(R.string.error_state_issue_addon_timeout),
-        addonTimeoutFix = stringResource(R.string.error_state_fix_addon_timeout),
-        addonCleartextIssue = stringResource(R.string.error_state_issue_addon_cleartext),
-        addonCleartextFix = stringResource(R.string.error_state_fix_addon_cleartext),
-        addonGenericFix = stringResource(R.string.error_state_fix_addon_generic),
-        addonIssueTemplate = stringResource(R.string.error_state_addon_issue_template, "%1\$s", "%2\$s"),
-        metaNotFound = stringResource(R.string.error_meta_not_found)
-    )
+private fun ErrorStateButton(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContainerColor = NuvioTheme.colors.FocusBackground,
+            focusedContentColor = NuvioTheme.colors.Primary
+        ),
+        shape = ButtonDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md))
+    ) {
+        Text(text)
+    }
 }
 
-private fun defaultErrorStateStrings(): ErrorStateStrings {
-    return ErrorStateStrings(
-        genericIssue = "Something went wrong.",
-        possibleFixFormat = "Possible fix: %s",
-        retrySoonFix = "retry in a moment.",
-        noMetadataAnyAddonIssue = "This id could not load details because none of the installed addons returned metadata.",
-        noMetadataAnyAddonFix = "try another addon, disable \"Prefer external meta addon\" in Layout settings, or confirm an installed addon supports this id.",
-        noSupportedMetadataPrefix = "No installed addon supports metadata for ",
-        noAddonForIdPrefix = "No installed addon could provide metadata for id=",
-        noSupportedMetadataFix = "install or update an addon that supports this content type, then retry.",
-        triedMetaAddonsPrefix = "Tried meta addons:",
-        triedMetaAddonsFix = "install an addon that supports this id, or reconfigure/update the addon and retry.",
-        missingMetadataForIdIssue = "does not have metadata for this id",
-        missingMetadataForIdFix = "open this id from a different addon, disable \"Prefer external meta addon\", or check that the addon supports this id.",
-        addonUnreachableIssue = "could not be reached",
-        addonUnreachableFix = "check your internet connection, verify the addon URL still works, then retry.",
-        addonConnectionFailedIssue = "rejected the connection",
-        addonConnectionFailedFix = "make sure the addon server is online and reachable, then retry.",
-        addonTimeoutIssue = "took too long to respond",
-        addonTimeoutFix = "retry in a moment, or try a different addon if this keeps happening.",
-        addonCleartextIssue = "uses an insecure HTTP connection that Android blocked",
-        addonCleartextFix = "switch the addon URL to HTTPS or update the addon configuration.",
-        addonGenericFix = "retry, update or reinstall the addon, or try a different addon.",
-        addonIssueTemplate = "%s: %s.",
-        metaNotFound = "Meta not found"
-    )
-}
+private val ERROR_TEXT_MAX_WIDTH = 640.dp
+private const val ERROR_DETAILS_MAX_LINES = 8
 
-private fun buildErrorStatePresentation(
-    message: String,
-    strings: ErrorStateStrings
-): ErrorStatePresentation {
-    val trimmed = message.trim()
-    if (trimmed.isBlank()) {
-        return ErrorStatePresentation(
-            text = withPossibleFix(strings.genericIssue, strings.retrySoonFix, strings),
-            boldRanges = emptyList()
+/** [addonName] is set when a single add-on failed; the hint then names it. */
+private class ErrorSummary(
+    @StringRes val title: Int,
+    @StringRes val hint: Int,
+    val addonName: String? = null
+)
+
+/** Null when the message is already a plain sentence and is shown as it is. */
+private fun summarizeError(context: Context, message: String): ErrorSummary? {
+    val text = message.trim()
+    // The repositories build their messages with the application context, so its language is the one to match.
+    val resources = context.applicationContext.resources
+    fun match(@StringRes format: Int) = messagePattern(resources.getString(format)).matchEntire(text)
+
+    match(R.string.error_stream_tried_issues)?.let {
+        return ErrorSummary(
+            R.string.error_simple_streams_failed, R.string.error_simple_hint_connection,
+            singleFailedAddon(it.groupValues.last())
         )
     }
-
-    val addonName = trimmed.substringBefore(':', missingDelimiterValue = "").trim()
-        .takeIf { it.isNotBlank() && it.length < trimmed.length }
-    val reason = trimmed.substringAfter(':', missingDelimiterValue = trimmed).trim()
-
-    fun messageWithFix(issue: String, fix: String): String {
-        return withPossibleFix(issue, fix, strings)
+    match(R.string.error_meta_tried_issues)?.let {
+        return ErrorSummary(
+            R.string.error_simple_meta_failed, R.string.error_simple_hint_connection,
+            singleFailedAddon(it.groupValues.last())
+        )
     }
-
-    val displayMessage = when {
-        trimmed.equals(strings.metaNotFound, ignoreCase = true) ||
-            trimmed.startsWith(strings.noAddonForIdPrefix, ignoreCase = true) -> {
-            messageWithFix(
-                issue = strings.noMetadataAnyAddonIssue,
-                fix = strings.noMetadataAnyAddonFix
-            )
-        }
-
-        trimmed.startsWith(strings.noSupportedMetadataPrefix, ignoreCase = true) -> {
-            messageWithFix(
-                issue = trimmed,
-                fix = strings.noSupportedMetadataFix
-            )
-        }
-
-        trimmed.startsWith(strings.triedMetaAddonsPrefix, ignoreCase = true) -> {
-            messageWithFix(
-                issue = trimmed,
-                fix = strings.triedMetaAddonsFix
-            )
-        }
-
-        reason.equals("returned no metadata for this id", ignoreCase = true) ||
-            reason.equals("metadata was not found", ignoreCase = true) -> {
-            messageWithFix(
-                issue = buildAddonIssue(addonName, strings.missingMetadataForIdIssue, strings),
-                fix = strings.missingMetadataForIdFix
-            )
-        }
-
-        reason.contains("could not reach the addon server", ignoreCase = true) ||
-            trimmed.contains("Unable to resolve host", ignoreCase = true) -> {
-            messageWithFix(
-                issue = buildAddonIssue(addonName, strings.addonUnreachableIssue, strings),
-                fix = strings.addonUnreachableFix
-            )
-        }
-
-        reason.contains("connection to the addon failed", ignoreCase = true) ||
-            trimmed.contains("Failed to connect", ignoreCase = true) -> {
-            messageWithFix(
-                issue = buildAddonIssue(addonName, strings.addonConnectionFailedIssue, strings),
-                fix = strings.addonConnectionFailedFix
-            )
-        }
-
-        reason.contains("timed out", ignoreCase = true) -> {
-            messageWithFix(
-                issue = buildAddonIssue(addonName, strings.addonTimeoutIssue, strings),
-                fix = strings.addonTimeoutFix
-            )
-        }
-
-        reason.contains("insecure HTTP connection blocked by Android", ignoreCase = true) ||
-            trimmed.contains("CLEARTEXT communication", ignoreCase = true) -> {
-            messageWithFix(
-                issue = buildAddonIssue(addonName, strings.addonCleartextIssue, strings),
-                fix = strings.addonCleartextFix
-            )
-        }
-
-        addonName != null -> {
-            messageWithFix(
-                issue = buildAddonIssue(addonName, reason, strings),
-                fix = strings.addonGenericFix
-            )
-        }
-
-        else -> trimmed
-    }
-
-    val boldRanges = linkedSetOf<IntRange>()
-
-    val aggregatePrefix = "${strings.triedMetaAddonsPrefix} "
-    if (displayMessage.startsWith(aggregatePrefix)) {
-        val listStart = aggregatePrefix.length
-        displayMessage.indexOf('.', startIndex = listStart)
-            .takeIf { it > listStart }
-            ?.let { boldRanges += listStart until it }
-    }
-
-    displayMessage.indexOf(':')
-        .takeIf {
-            it > 0 &&
-                !displayMessage.startsWith(strings.triedMetaAddonsPrefix, ignoreCase = true) &&
-                !displayMessage.startsWith(strings.noSupportedMetadataPrefix, ignoreCase = true)
-        }
-        ?.let { boldRanges += 0 until it }
-
-    Regex("""id=[^\s.,)]+""").findAll(displayMessage).forEach { match ->
-        boldRanges += match.range.first..match.range.last
-    }
-
-    return ErrorStatePresentation(
-        text = displayMessage,
-        boldRanges = boldRanges.toList()
-    )
-}
-
-private fun withPossibleFix(issue: String, fix: String, strings: ErrorStateStrings): String {
-    return issue + "\n\n" + strings.possibleFixFormat.format(fix)
-}
-
-private fun buildAddonIssue(addonName: String?, issue: String, strings: ErrorStateStrings): String {
-    val normalizedIssue = issue.replaceFirstChar { char ->
-        if (char.isLowerCase()) char.titlecase() else char.toString()
-    }
-    return if (addonName.isNullOrBlank()) {
-        normalizedIssue
-    } else {
-        strings.addonIssueTemplate.format(addonName, normalizedIssue)
+    return when {
+        match(R.string.error_stream_tried_none) != null ->
+            ErrorSummary(R.string.error_simple_no_streams, R.string.error_simple_hint_no_streams)
+        match(R.string.error_stream_no_supported_addon) != null ->
+            ErrorSummary(R.string.error_simple_no_streams, R.string.error_simple_hint_needs_addon)
+        match(R.string.error_stream_tried_generic) != null ->
+            ErrorSummary(R.string.error_simple_streams_failed, R.string.error_simple_hint_connection)
+        match(R.string.error_meta_tried_generic) != null ->
+            ErrorSummary(R.string.error_simple_meta_failed, R.string.error_simple_hint_connection)
+        META_MISSING_FORMATS.any { match(it) != null } ->
+            ErrorSummary(R.string.error_simple_no_meta, R.string.error_simple_hint_needs_addon)
+        CONNECTION_ERROR_MARKS.any { text.contains(it, ignoreCase = true) } ->
+            ErrorSummary(R.string.error_simple_no_connection, R.string.error_simple_hint_connection)
+        else -> null
     }
 }
+
+private val META_MISSING_FORMATS = listOf(
+    R.string.error_meta_not_found,
+    R.string.error_meta_no_supported_addon,
+    R.string.error_meta_no_addon_for_id,
+    R.string.error_meta_tried_none
+)
+
+/** Texts of the network library, always English. */
+private val CONNECTION_ERROR_MARKS =
+    listOf("Unable to resolve host", "Failed to connect", "CLEARTEXT communication", "timeout", "timed out")
+
+private val FORMAT_ARGUMENT = Regex("""%\d+\${'$'}[sd]""")
+
+/** Turns a translated format ("Tried %1$s.") into a pattern matching the messages made from it. */
+private fun messagePattern(format: String): Regex = Regex(
+    format.trim().split(FORMAT_ARGUMENT).joinToString("(.*)") { Regex.escape(it) },
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+)
+
+/** The add-on's name when "Name: reason; Name: reason" lists only one failure. */
+private fun singleFailedAddon(issues: String): String? =
+    issues.takeIf { "; " !in it }?.substringBefore(": ", missingDelimiterValue = "")?.trim()?.takeIf { it.isNotEmpty() }

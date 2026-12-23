@@ -4,7 +4,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.nuvio.tv.core.profile.ProfileManager
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -125,11 +128,28 @@ class StreamLinkCacheDataStore @Inject constructor(
         val key = cachePrefKey(contentKey)
         val raw = store().data.first()[key] ?: return null
 
-        val parsed = runCatching {
+        val parsed = parse(raw)
+        if (parsed == null) {
+            store().edit { mutablePrefs ->
+                mutablePrefs.remove(key)
+            }
+        }
+
+        // An entry too old to open again stays: the source list still marks it as the last one used.
+        return parsed?.takeIf { System.currentTimeMillis() - it.cachedAtMs <= maxAgeMs }
+    }
+
+    /** The link last played for [contentKey], however old, for marking its source in the list. */
+    fun lastUsed(contentKey: String): Flow<CachedStreamLink?> {
+        val key = cachePrefKey(contentKey)
+        return store().data.map { it[key] }.distinctUntilChanged().map { raw -> raw?.let(::parse) }
+    }
+
+    private fun parse(raw: String): CachedStreamLink? =
+        runCatching {
             val json = JSONObject(raw)
             val cachedAtMs = json.optLong("cachedAtMs", 0L)
-            val age = System.currentTimeMillis() - cachedAtMs
-            if (cachedAtMs <= 0L || age > maxAgeMs) return@runCatching null
+            if (cachedAtMs <= 0L) return@runCatching null
 
             val headersJson = json.optJSONObject("headers")
             val headers = buildMap {
@@ -180,15 +200,6 @@ class StreamLinkCacheDataStore @Inject constructor(
                 usenetEpisode = if (json.has("usenetEpisode")) json.optInt("usenetEpisode", -1).takeIf { it >= 1 } else null
             )
         }.getOrNull()
-
-        if (parsed == null) {
-            store().edit { mutablePrefs ->
-                mutablePrefs.remove(key)
-            }
-        }
-
-        return parsed
-    }
 
     /**
      * Rewrites the release links kept by earlier versions with [withoutKeys], which takes the

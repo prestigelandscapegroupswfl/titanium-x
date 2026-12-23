@@ -54,6 +54,9 @@ import com.nuvio.tv.core.party.PartyUiState
 import com.nuvio.tv.ui.screens.detail.formatPlaybackTime
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.screens.player.DialogButton
+import com.nuvio.tv.ui.components.glass.GlassPanelInset
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.overlayGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
@@ -79,10 +82,10 @@ fun PartyPanel(
 ) {
     Box(
         modifier = modifier
+            .padding(GlassPanelInset)
             .fillMaxHeight()
             .width(520.dp)
-            .clip(RoundedCornerShape(topStart = NuvioTheme.spacing.lg, bottomStart = NuvioTheme.spacing.lg))
-            .background(NuvioTheme.colors.BackgroundElevated),
+            .overlayGlass(GlassShape, NuvioTheme.colors.Secondary),
     ) {
         Column(modifier = Modifier.padding(NuvioTheme.spacing.xl)) {
             Row(

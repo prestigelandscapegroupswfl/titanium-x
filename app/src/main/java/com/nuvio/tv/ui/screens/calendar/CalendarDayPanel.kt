@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.calendar
 
+import com.nuvio.tv.ui.theme.UiEffects
 import android.text.format.DateFormat
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
@@ -96,6 +97,7 @@ internal fun CalendarDayPanel(
     onJumpTo: (LocalDate) -> Unit,
     onEpisodeClick: (NextUpInfo, String) -> Unit,
     onFocusTarget: (FocusRequester) -> Unit,
+    onInfoFocused: (NextUpInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val items = day?.items.orEmpty()
@@ -157,7 +159,10 @@ internal fun CalendarDayPanel(
                         focusRequester = requester,
                         extraFocusRequester = firstItemRequester.takeIf { index == 0 && requester !== firstItemRequester },
                         onClick = { onEpisodeClick(item.info, item.calendarKey) },
-                        onFocusTarget = onFocusTarget
+                        onFocusTarget = {
+                            onFocusTarget(it)
+                            onInfoFocused(item.info)
+                        }
                     )
                 }
             }
@@ -227,7 +232,7 @@ private fun CalendarEpisodeRow(
             ImageRequest.Builder(context)
                 .data(it)
                 .size(width = widthPx, height = (widthPx / THUMBNAIL_ASPECT).toInt())
-                .crossfade(true)
+                .crossfade(!UiEffects.lightMode.value)
                 .apply { if (blurThumbnail) transformations(BlurTransformation()) }
                 .build()
         }
@@ -336,7 +341,7 @@ private fun StatusChip(info: NextUpInfo) {
 private fun episodeLine(info: NextUpInfo): String {
     val code = stringResource(R.string.season_episode_format, info.season, info.episode)
     val title = info.episodeTitle?.takeIf { it.isNotBlank() }
-    return if (title == null) code else "$code · $title"
+    return if (title == null) code else "$code - $title"
 }
 
 @Composable

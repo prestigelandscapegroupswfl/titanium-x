@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioMotion
@@ -401,7 +402,7 @@ private fun NextEpisodeThumbnail(
     val imageRequest = remember(context, thumbnail, blurred) {
         ImageRequest.Builder(context)
             .data(thumbnail)
-            .crossfade(true)
+            .crossfade(!UiEffects.lightMode.value)
             .apply {
                 if (blurred) transformations(BlurTransformation())
             }
@@ -452,5 +453,5 @@ private fun nextEpisodeDisplayLabel(nextEpisode: NextEpisodeInfo): String {
         nextEpisode.episode,
     )
     val localizedTitle = nextEpisode.title.localizeEpisodeTitle(context)
-    return "$code • $localizedTitle"
+    return "$code - $localizedTitle"
 }

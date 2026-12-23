@@ -53,7 +53,8 @@ class PlaybackSettingsViewModel @Inject constructor(
     private val pluginManager: PluginManager,
     private val torrentSettings: TorrentSettings,
     private val torrentService: TorrentService,
-    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings
+    private val usenetSourceSettings: com.nuvio.tv.core.usenet.UsenetSourceSettings,
+    private val layoutPreferenceDataStore: com.nuvio.tv.data.local.LayoutPreferenceDataStore
 ) : ViewModel() {
 
     val playerSettings: Flow<PlayerSettings> = playerSettingsDataStore.playerSettings
@@ -188,12 +189,27 @@ class PlaybackSettingsViewModel @Inject constructor(
         playerSettingsDataStore.setPauseOverlayEnabled(enabled)
     }
 
+    suspend fun setInfoPanelStyle(style: com.nuvio.tv.data.local.PlayerInfoPanelStyle) {
+        playerSettingsDataStore.setInfoPanelStyle(style)
+    }
+
     suspend fun setOsdClockEnabled(enabled: Boolean) {
         playerSettingsDataStore.setOsdClockEnabled(enabled)
     }
 
+    suspend fun setPlayerButtonVisible(button: com.nuvio.tv.data.local.PlayerControlButton, visible: Boolean) {
+        playerSettingsDataStore.setPlayerButtonVisible(button, visible)
+    }
+
     suspend fun setTransparentLetterbox(enabled: Boolean) {
         deviceLocalPlayerPreferences.setTransparentLetterbox(enabled)
+    }
+
+    /** Leaving the player returns to Home instead of the page it was opened from. */
+    val playerExitToHome: Flow<Boolean> = layoutPreferenceDataStore.playerExitToHome
+
+    suspend fun setPlayerExitToHome(enabled: Boolean) {
+        layoutPreferenceDataStore.setPlayerExitToHome(enabled)
     }
 
     suspend fun setReleaseDecoderOnBackground(enabled: Boolean) {
@@ -298,6 +314,14 @@ class PlaybackSettingsViewModel @Inject constructor(
 
     suspend fun setUseForcedSubtitles(enabled: Boolean) {
         playerSettingsDataStore.setUseForcedSubtitles(enabled)
+    }
+
+    suspend fun setSubtitleStartWithoutWhenAudioMatches(enabled: Boolean) {
+        playerSettingsDataStore.setSubtitleStartWithoutWhenAudioMatches(enabled)
+    }
+
+    suspend fun setSubtitleStartWithEmbedded(enabled: Boolean) {
+        playerSettingsDataStore.setSubtitleStartWithEmbedded(enabled)
     }
 
     suspend fun setSubtitleShowOnlyPreferredLanguages(enabled: Boolean) {

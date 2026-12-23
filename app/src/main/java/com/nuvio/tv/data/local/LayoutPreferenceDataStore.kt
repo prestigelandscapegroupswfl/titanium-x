@@ -33,6 +33,7 @@ import com.nuvio.tv.domain.model.EpisodeOptionsOverlayStyle
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.DetailImdbRatingsVisibility
 import com.nuvio.tv.domain.model.HomeLayout
+import com.nuvio.tv.domain.model.HomeRowStyle
 import com.nuvio.tv.domain.model.HomeImdbRatingsVisibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +83,18 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val legacyModernSidebarEnabledKey = booleanPreferencesKey("glass_sidepanel_enabled")
     private val modernSidebarBlurEnabledKey = booleanPreferencesKey("modern_sidebar_blur_enabled")
     private val modernLandscapePostersEnabledKey = booleanPreferencesKey("modern_landscape_posters_enabled")
+    private val rowPosterOrientationsKey = stringPreferencesKey("row_poster_orientations")
+    private val rowPosterStylesKey = stringPreferencesKey("row_poster_styles")
+    private val artworkChoicesKey = stringPreferencesKey("artwork_choices")
+    private val rowSizesKey = stringPreferencesKey("row_sizes")
+    private val homeDescriptionLengthKey = stringPreferencesKey("home_description_length")
+    private val playerExitToHomeKey = booleanPreferencesKey("player_exit_to_home")
+    private val detailDescriptionLengthKey = stringPreferencesKey("detail_description_length")
+    private val dynamicPosterAccentEnabledKey = booleanPreferencesKey("dynamic_poster_accent_enabled")
+    private val accentLogoFirstKey = booleanPreferencesKey("accent_logo_first")
+    private val lightModeEnabledKey = booleanPreferencesKey("light_mode_enabled")
+    private val pageTransitionsEnabledKey = booleanPreferencesKey("page_transitions_enabled")
+    private val showClockEnabledKey = booleanPreferencesKey("show_clock_enabled")
     private val heroSectionEnabledKey = booleanPreferencesKey("hero_section_enabled")
     private val posterLabelsEnabledKey = booleanPreferencesKey("poster_labels_enabled")
     private val modernPosterLabelsEnabledKey = booleanPreferencesKey("modern_poster_labels_enabled")
@@ -98,9 +111,11 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val posterCardWidthDpKey = intPreferencesKey("poster_card_width_dp")
     private val posterCardHeightDpKey = intPreferencesKey("poster_card_height_dp")
     private val posterCardCornerRadiusDpKey = intPreferencesKey("poster_card_corner_radius_dp")
-    private val cardDepthEnabledKey = booleanPreferencesKey("card_depth_enabled")
+    // The depth effect became Legacy's focus light: new keys, so everyone starts from its
+    // defaults (on, 100 %) instead of the old effect's values, as Legacy's 2.0.5 migration did.
+    private val cardDepthEnabledKey = booleanPreferencesKey("card_depth_light_enabled")
     private val cardDepthEdgeStrengthKey = intPreferencesKey("card_depth_edge_strength")
-    private val cardDepthSheenStrengthKey = intPreferencesKey("card_depth_sheen_strength")
+    private val cardDepthSheenStrengthKey = intPreferencesKey("card_depth_light_strength")
     private val cardDepthEdgeCoverageKey = intPreferencesKey("card_depth_edge_coverage")
     private val cardDepthPostersEnabledKey = booleanPreferencesKey("card_depth_posters_enabled")
     private val cardDepthContinueWatchingEnabledKey = booleanPreferencesKey("card_depth_continue_watching_enabled")
@@ -112,7 +127,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val randomEpisodeEnabledKey = booleanPreferencesKey("random_episode_enabled")
     private val startupSplashEnabledKey = booleanPreferencesKey("startup_splash_enabled")
     private val alwaysShowLandscapeClearlogoKey = booleanPreferencesKey("always_show_landscape_clearlogo")
-    private val heroDescriptionAutoScrollEnabledKey = booleanPreferencesKey("hero_description_auto_scroll_enabled")
+    private val heroDescriptionAutoScrollEnabledKey = booleanPreferencesKey("hero_description_auto_scroll_enabled_v2")
     private val episodeOptionsOverlayStyleKey = stringPreferencesKey("episode_options_overlay_style")
     private val homeImdbRatingsVisibilityKey = stringPreferencesKey("home_imdb_ratings_visibility")
     private val detailImdbRatingsVisibilityKey = stringPreferencesKey("detail_imdb_ratings_visibility")
@@ -258,6 +273,49 @@ class LayoutPreferenceDataStore @Inject constructor(
         prefs[modernLandscapePostersEnabledKey] ?: false
     }
 
+    /** Per-row card style chosen on the Modern home. Rows without an entry follow the global setting. */
+    val rowPosterStyles: Flow<Map<String, HomeRowStyle>> = profileFlow { prefs ->
+        readRowStyles(prefs)
+    }
+
+    /** When on, the app accent follows the colours of the focused poster. */
+    val lightModeEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[lightModeEnabledKey] ?: false
+    }
+
+    suspend fun setLightModeEnabled(enabled: Boolean) {
+        store().edit { prefs -> prefs[lightModeEnabledKey] = enabled }
+    }
+
+    val pageTransitionsEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[pageTransitionsEnabledKey] ?: true
+    }
+
+    suspend fun setPageTransitionsEnabled(enabled: Boolean) {
+        store().edit { prefs -> prefs[pageTransitionsEnabledKey] = enabled }
+    }
+
+    val showClockEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[showClockEnabledKey] ?: true
+    }
+
+    suspend fun setShowClockEnabled(enabled: Boolean) {
+        store().edit { prefs -> prefs[showClockEnabledKey] = enabled }
+    }
+
+    /** The dynamic accent tries the title's logo before its poster. */
+    val accentLogoFirst: Flow<Boolean> = profileFlow { prefs ->
+        prefs[accentLogoFirstKey] ?: true
+    }
+
+    suspend fun setAccentLogoFirst(enabled: Boolean) {
+        store().edit { prefs -> prefs[accentLogoFirstKey] = enabled }
+    }
+
+    val dynamicPosterAccentEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[dynamicPosterAccentEnabledKey] ?: true
+    }
+
     val modernHeroFullScreenBackdropEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[modernHeroFullScreenBackdropKey] ?: false
     }
@@ -346,7 +404,7 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val cardDepthStyle: Flow<CardDepthStyle> = profileFlow { prefs ->
         CardDepthStyle(
-            enabled = prefs[cardDepthEnabledKey] ?: false,
+            enabled = prefs[cardDepthEnabledKey] ?: true,
             edgeStrength = (prefs[cardDepthEdgeStrengthKey]
                 ?: DEFAULT_CARD_DEPTH_EDGE_STRENGTH).coerceIn(0, 100),
             sheenStrength = (prefs[cardDepthSheenStrengthKey]
@@ -385,7 +443,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     }
 
     val heroDescriptionAutoScrollEnabled: Flow<Boolean> = profileFlow { prefs ->
-        prefs[heroDescriptionAutoScrollEnabledKey] ?: false
+        prefs[heroDescriptionAutoScrollEnabledKey] ?: true
     }
 
     val episodeOptionsOverlayStyle: Flow<EpisodeOptionsOverlayStyle> = profileFlow { prefs ->
@@ -622,6 +680,121 @@ class LayoutPreferenceDataStore @Inject constructor(
         store().edit { prefs ->
             prefs[modernSidebarBlurEnabledKey] = enabled
         }
+    }
+
+    /** Sets one row's style; null makes the row follow the global setting again. */
+    suspend fun setRowPosterStyle(rowKey: String, style: HomeRowStyle?) {
+        store().edit { prefs ->
+            val current = readRowStyles(prefs)
+            val next = if (style == null) current - rowKey else current + (rowKey to style)
+            prefs[rowPosterStylesKey] = gson.toJson(next.mapValues { it.value.name })
+            prefs.remove(rowPosterOrientationsKey)
+        }
+    }
+
+    /** Hand-picked backdrop and logo per title (key from ArtworkChoices.key). */
+    val artworkChoices: Flow<Map<String, com.nuvio.tv.core.artwork.ArtworkChoice>> = profileFlow { prefs ->
+        readArtworkChoices(prefs)
+    }
+
+    /**
+     * Sets the backdrop or the logo of one title; the other one is kept. A blank or null url goes
+     * back to the usual artwork, and a title with neither leaves the table.
+     */
+    suspend fun setArtworkChoice(titleKey: String, backdrop: String? = null, logo: String? = null, setBackdrop: Boolean, setLogo: Boolean) {
+        store().edit { prefs ->
+            val current = readArtworkChoices(prefs)
+            val old = current[titleKey] ?: com.nuvio.tv.core.artwork.ArtworkChoice()
+            val updated = old.copy(
+                backdrop = if (setBackdrop) backdrop?.takeIf { it.isNotBlank() } else old.backdrop,
+                logo = if (setLogo) logo?.takeIf { it.isNotBlank() } else old.logo
+            )
+            val next = if (updated.isEmpty) current - titleKey else current + (titleKey to updated)
+            prefs[artworkChoicesKey] = gson.toJson(
+                next.mapValues { (_, c) -> listOfNotNull(c.backdrop?.let { "backdrop" to it }, c.logo?.let { "logo" to it }).toMap() }
+            )
+        }
+    }
+
+    private fun readArtworkChoices(prefs: Preferences): Map<String, com.nuvio.tv.core.artwork.ArtworkChoice> =
+        runCatching {
+            val type = object : TypeToken<Map<String, Map<String, String>>>() {}.type
+            gson.fromJson<Map<String, Map<String, String>>>(prefs[artworkChoicesKey] ?: "", type).orEmpty()
+        }.getOrDefault(emptyMap())
+            .mapValues { (_, v) -> com.nuvio.tv.core.artwork.ArtworkChoice(backdrop = v["backdrop"], logo = v["logo"]) }
+            .filterValues { !it.isEmpty }
+
+    /** Back from the player mid-title goes home, where the status island offers the title again. */
+    val playerExitToHome: Flow<Boolean> = profileFlow { prefs -> prefs[playerExitToHomeKey] ?: true }
+
+    suspend fun setPlayerExitToHome(enabled: Boolean) {
+        store().edit { prefs -> prefs[playerExitToHomeKey] = enabled }
+    }
+
+    /** Plot length on the home hero: off, short (2 lines, the default) or long (4). */
+    val homeDescriptionLength: Flow<com.nuvio.tv.core.layout.DescriptionLength> = profileFlow { prefs ->
+        com.nuvio.tv.core.layout.DescriptionLength.fromName(prefs[homeDescriptionLengthKey])
+            ?: com.nuvio.tv.core.layout.DescriptionLength.SHORT
+    }
+
+    suspend fun setHomeDescriptionLength(length: com.nuvio.tv.core.layout.DescriptionLength) {
+        store().edit { prefs -> prefs[homeDescriptionLengthKey] = length.name }
+    }
+
+    /** Plot length on the details page: off, short (3 lines, the default) or long (6). */
+    val detailDescriptionLength: Flow<com.nuvio.tv.core.layout.DescriptionLength> = profileFlow { prefs ->
+        com.nuvio.tv.core.layout.DescriptionLength.fromName(prefs[detailDescriptionLengthKey])
+            ?: com.nuvio.tv.core.layout.DescriptionLength.SHORT
+    }
+
+    suspend fun setDetailDescriptionLength(length: com.nuvio.tv.core.layout.DescriptionLength) {
+        store().edit { prefs -> prefs[detailDescriptionLengthKey] = length.name }
+    }
+
+    /** Card size per home row (continue watching, collections...), keyed by row key. */
+    val rowSizes: Flow<Map<String, com.nuvio.tv.core.layout.RowSize>> = profileFlow { prefs ->
+        readRowSizes(prefs)
+    }
+
+    /** Sets the card size of one row; MEDIUM (the usual size) removes it from the table. */
+    suspend fun setRowSize(rowKey: String, size: com.nuvio.tv.core.layout.RowSize) {
+        store().edit { prefs ->
+            val current = readRowSizes(prefs)
+            val next = if (size == com.nuvio.tv.core.layout.RowSize.MEDIUM) current - rowKey else current + (rowKey to size)
+            prefs[rowSizesKey] = gson.toJson(next.mapValues { it.value.name })
+        }
+    }
+
+    private fun readRowSizes(prefs: Preferences): Map<String, com.nuvio.tv.core.layout.RowSize> =
+        runCatching {
+            val type = object : TypeToken<Map<String, String>>() {}.type
+            gson.fromJson<Map<String, String>>(prefs[rowSizesKey] ?: "", type).orEmpty()
+        }.getOrDefault(emptyMap())
+            .mapNotNull { (k, v) -> com.nuvio.tv.core.layout.RowSize.fromName(v)?.let { k to it } }
+            .toMap()
+
+    suspend fun clearRowPosterStyles() {
+        store().edit { prefs ->
+            prefs.remove(rowPosterStylesKey)
+            prefs.remove(rowPosterOrientationsKey)
+        }
+    }
+
+    /** Reads row styles, carrying over the older landscape/portrait-only choices. */
+    private fun readRowStyles(prefs: Preferences): Map<String, HomeRowStyle> {
+        val styles = runCatching {
+            val type = object : TypeToken<Map<String, String>>() {}.type
+            gson.fromJson<Map<String, String>>(prefs[rowPosterStylesKey] ?: "", type).orEmpty()
+        }.getOrDefault(emptyMap())
+            .mapNotNull { (key, name) -> HomeRowStyle.fromName(name)?.let { key to it } }
+            .toMap()
+        val legacy = parseRowOrientations(prefs[rowPosterOrientationsKey])
+            .mapValues { if (it.value) HomeRowStyle.LANDSCAPE else HomeRowStyle.PORTRAIT }
+        return legacy + styles
+    }
+
+    suspend fun setDynamicPosterAccentEnabled(enabled: Boolean) {
+        store().edit { prefs -> prefs[dynamicPosterAccentEnabledKey] = enabled }
     }
 
     suspend fun setModernLandscapePostersEnabled(enabled: Boolean) {
@@ -964,6 +1137,14 @@ class LayoutPreferenceDataStore @Inject constructor(
             .filter { it.isNotEmpty() }
             .distinct()
             .toList()
+    }
+
+    private fun parseRowOrientations(json: String?): Map<String, Boolean> {
+        if (json.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val type = object : TypeToken<Map<String, Boolean>>() {}.type
+            gson.fromJson<Map<String, Boolean>>(json, type).orEmpty()
+        }.getOrDefault(emptyMap())
     }
 
     private fun parseCustomTitles(json: String?): Map<String, String> {

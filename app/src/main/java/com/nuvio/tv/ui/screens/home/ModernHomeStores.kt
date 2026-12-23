@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.first
 @Immutable
 internal data class CardEnrichedArt(
     val logo: String? = null,
-    val backdropUrl: String? = null
+    val backdropUrl: String? = null,
+    val networkLogo: String? = null,
+    val networkLogoIsIcon: Boolean = false
 )
 
 @Stable
@@ -37,7 +39,12 @@ internal class EnrichedCardArtStore(
 
     fun currentArt(itemId: String): CardEnrichedArt {
         val meta = latestMap[itemId] ?: return CardEnrichedArt()
-        return CardEnrichedArt(logo = meta.logo, backdropUrl = meta.backdropUrl)
+        return CardEnrichedArt(
+            logo = meta.logo,
+            backdropUrl = meta.backdropUrl,
+            networkLogo = meta.networkLogo,
+            networkLogoIsIcon = meta.networkLogoIsIcon
+        )
     }
 
     fun register(itemId: String, state: MutableState<CardEnrichedArt>) {

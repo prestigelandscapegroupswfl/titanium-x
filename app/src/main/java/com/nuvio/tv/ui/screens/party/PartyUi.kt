@@ -373,7 +373,7 @@ internal fun PartyMedia.episodeLabel(): String? {
     val season = season ?: return null
     val episode = episode ?: return null
     val label = stringResource(R.string.party_episode_format, season, episode)
-    return episodeTitle?.takeIf { it.isNotBlank() }?.let { "$label · $it" } ?: label
+    return episodeTitle?.takeIf { it.isNotBlank() }?.let { "$label - $it" } ?: label
 }
 
 @Composable
@@ -382,5 +382,5 @@ internal fun PartyMedia.displayTitle(): String {
     val episode = episode
     if (season == null || episode == null) return title
     val label = stringResource(R.string.party_episode_format, season, episode)
-    return if (title.isBlank()) label else "$title · $label"
+    return if (title.isBlank()) label else "$title • $label"
 }

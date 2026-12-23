@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,9 +80,10 @@ import com.nuvio.tv.ui.components.rememberHeroStatusBadgeText
 private data class ModernHeroSecondaryMeta(
     val highlightText: String?,
     val ageRating: String?,
-    val status: String?,
-    val details: List<String>
+    val status: String?
 )
+
+private const val LIGHT_MODE_BACKDROP_WAIT_MS = 3_000L
 
 internal data class HeroBackdropSlotPlan(
     val targetSlot: Int,
@@ -392,10 +395,18 @@ internal fun ModernHeroMediaLayer(
             isTrailerOverlayVisible = { transitionProgressState.value > 0f },
             snapBlend = { target -> backdropBlend.snapTo(target) },
             animateBlend = { target ->
-                backdropBlend.animateTo(
-                    targetValue = target,
-                    animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.overlay)
-                )
+                if (UiEffects.lightMode.value) {
+                    // One switch instead of a fade; the old picture stays until the new one is in.
+                    withTimeoutOrNull(LIGHT_MODE_BACKDROP_WAIT_MS) {
+                        snapshotFlow { slotController.loadedImageModel == imageModel }.first { it }
+                    }
+                    backdropBlend.snapTo(target)
+                } else {
+                    backdropBlend.animateTo(
+                        targetValue = target,
+                        animationSpec = tween(durationMillis = NuvioMotion.tokens.durations.overlay)
+                    )
+                }
             }
         )
     }
@@ -691,9 +702,10 @@ private fun HeroTitleContent(
 ) {
     val preview = previewProvider() ?: return
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val descriptionMaxLines = 4
-    val descriptionScale = if (portraitMode) 0.90f else 1f
-    val titleScale = if (portraitMode) 0.92f else 1f
+    val descriptionLength by com.nuvio.tv.core.layout.DescriptionLengths.home.collectAsState()
+    val descriptionMaxLines = descriptionLength.homeLines
+    val descriptionScale = if (portraitMode) 12f / 14f else 1f
+    val titleScale = 1f
     val metaScale = 1f
     val titleSpacing = NuvioTheme.spacing.sm * titleScale
     val metaSpacing = NuvioTheme.spacing.sm * metaScale
@@ -710,7 +722,7 @@ private fun HeroTitleContent(
         preview.logo?.let {
             ImageRequest.Builder(context)
                 .data(it)
-                .crossfade(true)
+                .crossfade(!UiEffects.lightMode.value)
                 .size(width = logoMaxWidthPx, height = logoHeightPx)
                 .build()
         }
@@ -768,31 +780,26 @@ private fun HeroTitleContent(
         val secondaryMeta = remember(
             preview.secondaryHighlightText,
             preview.ageRatingText,
-            localizedStatus,
-            preview.languageText
+            localizedStatus
         ) {
             ModernHeroSecondaryMeta(
                 highlightText = preview.secondaryHighlightText?.trim()?.takeIf { it.isNotBlank() },
                 ageRating = heroAgeRatingBadgeText(preview.ageRatingText),
-                status = localizedStatus,
-                details = buildList {
-                    preview.languageText?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
-                }
+                status = localizedStatus
             )
         }
 
         val secondaryHighlightText = secondaryMeta.highlightText
         val ageRatingBadge = secondaryMeta.ageRating
         val statusBadge = secondaryMeta.status
-        val secondaryDetails = secondaryMeta.details
-        val hasSecondaryBadge = ageRatingBadge != null || statusBadge != null
+        val hasBadge = ageRatingBadge != null || statusBadge != null
         val hasImdbRatingForLayout = !preview.imdbText.isNullOrBlank()
         val hasMdbListRatings = mdbListShowOnHero && preview.mdbListRatings != null && !preview.mdbListRatings.isEmpty()
         // When MDBList ratings are shown, don't reserve space for standalone IMDb badge.
-        val reserveImdbInPrimary = !hasMdbListRatings && !preview.isSeries && !hasSecondaryBadge && hasImdbRatingForLayout
-        val reserveImdbInPrimaryWithHighlight = reserveImdbInPrimary && secondaryHighlightText == null
+        val reserveImdbInPrimaryWithHighlight = !hasMdbListRatings && !preview.isSeries && !hasBadge &&
+            hasImdbRatingForLayout && secondaryHighlightText == null
         val reserveImdbInSecondary = !hasMdbListRatings && hasImdbRatingForLayout &&
-            (preview.isSeries || hasSecondaryBadge || secondaryHighlightText != null)
+            (preview.isSeries || hasBadge || secondaryHighlightText != null)
         val showImdbInPrimaryWithHighlight = showImdbRatings && reserveImdbInPrimaryWithHighlight
         val showImdbInSecondary = showImdbRatings && reserveImdbInSecondary
 
@@ -811,71 +818,48 @@ private fun HeroTitleContent(
                     }
                 }.joinToString(separator = " • ")
             }
-            val hasLeadingMeta = leadingMetaText.isNotBlank()
-
             val runtimeText = preview.runtimeText
             val yearText = preview.yearText
-            val hasTrailingMeta = !runtimeText.isNullOrBlank() ||
-                !yearText.isNullOrBlank() ||
-                reserveImdbInPrimaryWithHighlight
-
-            if (hasLeadingMeta) {
+            preview.networkLogo?.takeIf { it.isNotBlank() }?.let { networkLogo ->
+                com.nuvio.tv.ui.components.NetworkLogo(
+                    url = networkLogo,
+                    height = 15.dp,
+                    asIcon = preview.networkLogoIsIcon,
+                    inline = true
+                )
+            }
+            // Same order as the detail page: network, year, runtime, type and genre. The badge
+            // opens the next line, before the ratings: beside a status it left no room for the genre.
+            val facts = remember(yearText, runtimeText, leadingMetaText) {
+                listOfNotNull(yearText, runtimeText, leadingMetaText).filter { it.isNotBlank() }
+            }
+            facts.forEachIndexed { index, fact ->
+                if (index > 0) HeroMetaDivider(metaScale)
                 NuvioFastText(
-                    text = leadingMetaText,
+                    text = fact,
                     style = labelMedium,
                     color = NuvioTheme.colors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (hasTrailingMeta) {
-                        Modifier.weight(1f, fill = false)
-                    } else {
-                        Modifier
-                    }
+                    modifier = if (fact === leadingMetaText) Modifier.weight(1f, fill = false) else Modifier
                 )
             }
-
-            if (hasTrailingMeta) {
-                if (hasLeadingMeta) {
-                    HeroMetaDivider(metaScale)
+            if (reserveImdbInPrimaryWithHighlight) {
+                if (facts.isNotEmpty()) {
+                    HeroMetaDivider(scale = metaScale, visible = showImdbInPrimaryWithHighlight)
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(metaSpacing)
-                ) {
-                    if (!runtimeText.isNullOrBlank()) {
-                        NuvioFastText(
-                            text = runtimeText,
-                            style = labelMedium,
-                            color = NuvioTheme.colors.TextSecondary,
-                            maxLines = 1
-                        )
-                    }
-                    if (!runtimeText.isNullOrBlank() && !yearText.isNullOrBlank()) {
-                        HeroMetaDivider(metaScale)
-                    }
-                    if (!yearText.isNullOrBlank()) {
-                        NuvioFastText(
-                            text = yearText,
-                            style = labelMedium,
-                            color = NuvioTheme.colors.TextSecondary,
-                            maxLines = 1
-                        )
-                    }
-                    if (reserveImdbInPrimaryWithHighlight) {
-                        HeroImdbMeta(
-                            imdbText = preview.imdbText.orEmpty(),
-                            textStyle = labelMedium,
-                            textColor = NuvioTheme.colors.TextSecondary,
-                            logoSize = NuvioTheme.spacing.xl * metaScale,
-                            spacing = imdbMetaSpacing,
-                            visible = showImdbInPrimaryWithHighlight
-                        )
-                    }
-                }
+                HeroImdbMeta(
+                    imdbText = preview.imdbText.orEmpty(),
+                    textStyle = labelMedium,
+                    textColor = NuvioTheme.colors.TextSecondary,
+                    logoSize = NuvioTheme.spacing.xl * metaScale,
+                    spacing = imdbMetaSpacing,
+                    visible = showImdbInPrimaryWithHighlight
+                )
             }
         }
 
-        if (secondaryHighlightText != null || ageRatingBadge != null || reserveImdbInSecondary || statusBadge != null || secondaryDetails.isNotEmpty() || hasMdbListRatings) {
+        if (secondaryHighlightText != null || hasBadge || reserveImdbInSecondary || hasMdbListRatings) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -884,7 +868,7 @@ private fun HeroTitleContent(
                 horizontalArrangement = Arrangement.spacedBy(metaSpacing)
             ) {
                 val semiBoldLabelMedium = remember(labelMedium) { labelMedium.copy(fontWeight = FontWeight.SemiBold) }
-        secondaryHighlightText?.let { text ->
+                secondaryHighlightText?.let { text ->
                     NuvioFastText(
                         text = text,
                         style = semiBoldLabelMedium,
@@ -893,23 +877,15 @@ private fun HeroTitleContent(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (secondaryHighlightText != null && (hasSecondaryBadge || reserveImdbInSecondary || secondaryDetails.isNotEmpty() || hasMdbListRatings)) {
-                    HeroMetaDivider(
-                        scale = metaScale,
-                        visible = hasSecondaryBadge || showImdbInSecondary || secondaryDetails.isNotEmpty() || hasMdbListRatings
-                    )
-                }
+                if (secondaryHighlightText != null && hasBadge) HeroMetaDivider(metaScale)
                 HeroAgeRatingStatusBadges(
                     ageRatingBadge = ageRatingBadge,
                     statusBadge = statusBadge,
                     textStyle = labelMedium,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
-                if ((ageRatingBadge != null || statusBadge != null) && (reserveImdbInSecondary || secondaryDetails.isNotEmpty() || hasMdbListRatings)) {
-                    HeroMetaDivider(
-                        scale = metaScale,
-                        visible = showImdbInSecondary || secondaryDetails.isNotEmpty() || hasMdbListRatings
-                    )
+                if ((secondaryHighlightText != null || hasBadge) && (reserveImdbInSecondary || hasMdbListRatings)) {
+                    HeroMetaDivider(scale = metaScale, visible = showImdbInSecondary || (showImdbRatings && hasMdbListRatings))
                 }
                 if (reserveImdbInSecondary) {
                     HeroImdbMeta(
@@ -921,32 +897,7 @@ private fun HeroTitleContent(
                         visible = showImdbInSecondary
                     )
                 }
-                if (reserveImdbInSecondary && secondaryDetails.isNotEmpty()) {
-                    HeroMetaDivider(
-                        scale = metaScale,
-                        visible = showImdbInSecondary
-                    )
-                }
-                secondaryDetails.forEachIndexed { index, value ->
-                    NuvioFastText(
-                        text = value,
-                        style = labelMedium,
-                        color = NuvioTheme.colors.TextTertiary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (index < secondaryDetails.lastIndex) {
-                        HeroMetaDivider(metaScale)
-                    }
-                }
-                // MDBList ratings inline after other secondary meta.
                 if (showImdbRatings && hasMdbListRatings) {
-                    // Divider before MDBList ratings is already handled by the
-                    // badge/IMDb/details divider logic above — only add one
-                    // when IMDb or details were the last visible element.
-                    if (showImdbInSecondary || secondaryDetails.isNotEmpty()) {
-                        HeroMetaDivider(metaScale)
-                    }
                     com.nuvio.tv.ui.components.MDBListRatingsRow(
                         ratings = preview.mdbListRatings!!,
                         maxItems = 3,
@@ -956,18 +907,20 @@ private fun HeroTitleContent(
             }
         }
 
-        preview.description?.takeIf { it.isNotBlank() }?.let { description ->
+        preview.description?.takeIf { it.isNotBlank() && descriptionMaxLines > 0 }?.let { description ->
             val descriptionStyle = remember(description, scaledDescriptionStyle) {
                 scaledDescriptionStyle.copy(textDirection = description.contentTextDirection())
             }
             AutoScrollingText(
                 text = description,
                 style = descriptionStyle,
-                color = NuvioTheme.colors.TextPrimary,
+                color = NuvioTheme.colors.TextPrimary.copy(alpha = 0.78f),
                 maxLines = descriptionMaxLines,
                 autoScrollEnabled = descriptionAutoScrollEnabled,
                 paused = trailerPlaying,
-                modifier = Modifier.graphicsLayer { alpha = metaAlpha }
+                modifier = Modifier
+                    .widthIn(max = HERO_DESCRIPTION_MAX_WIDTH)
+                    .graphicsLayer { alpha = metaAlpha }
             )
         }
     }
@@ -1021,3 +974,5 @@ private fun HeroMetaDivider(
 internal const val HOME_HERO_TRAILER_OWNER = "home_hero"
 private const val HERO_TRAILER_HOLD_MS = 700L
 private const val HERO_TRAILER_RELEASE_DELAY_MS = 1000L
+
+private val HERO_DESCRIPTION_MAX_WIDTH = 560.dp

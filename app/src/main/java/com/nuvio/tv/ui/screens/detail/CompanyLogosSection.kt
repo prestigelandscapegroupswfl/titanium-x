@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.UiEffects
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -254,7 +255,7 @@ private fun CompanyLogoCard(
         company.logo?.let { logo ->
             ImageRequest.Builder(context)
                 .data(logo)
-                .crossfade(true)
+                .crossfade(!UiEffects.lightMode.value)
                 .size(width = logoWidthPx, height = logoHeightPx)
                 .build()
         }

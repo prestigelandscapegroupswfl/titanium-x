@@ -49,7 +49,7 @@
     <string name="party_error_rate_limited">Prea multe încercări. Încearcă din nou peste câteva minute.</string>
     <string name="party_error_network">Nu s-a putut conecta la Watch Party. Verifică conexiunea.</string>
     <string name="party_source">Sursa grupului</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">Doar eu pot controla redarea</string>
     <string name="party_host_only_description">Ceilalți pot pune pauză sau derula doar pentru ei.</string>
     <string name="party_host_only_note">Doar gazda poate controla redarea</string>

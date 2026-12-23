@@ -69,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -111,7 +112,8 @@ private enum class IntegrationSettingsSection {
     Usenet,
     Tmdb,
     MdbList,
-    AnimeSkip
+    AnimeSkip,
+    Iptv
 }
 
 internal enum class SettingsSectionDestination {
@@ -420,16 +422,13 @@ fun SettingsScreen(
         pendingContentFocusCategory = null
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
-            .padding(
-                start = NuvioTheme.spacing.xxl,
-                end = NuvioTheme.spacing.xxl,
-                top = if (showBuiltInHeader) NuvioTheme.spacing.xl else 68.dp,
-                bottom = NuvioTheme.spacing.xl
-            )
+    SettingsGlassPage(
+        contentPadding = PaddingValues(
+            start = NuvioTheme.spacing.xxl,
+            end = NuvioTheme.spacing.xxl,
+            top = if (showBuiltInHeader) NuvioTheme.spacing.xl else 68.dp,
+            bottom = NuvioTheme.spacing.xl
+        )
     ) {
         SettingsWorkspaceSurface(
             modifier = Modifier
@@ -1101,6 +1100,7 @@ private fun IntegrationSettingsContent(
     BackHandler(enabled = selectedSection != IntegrationSettingsSection.Hub) {
         onSelectSection(IntegrationSettingsSection.Hub)
     }
+    val iptvFocusRequester = remember { FocusRequester() }
     val hubEntryFocusRequester = when (hubReturnSection) {
         IntegrationSettingsSection.Hub ->
             initialFocusRequester ?: hubFocusRequester
@@ -1109,6 +1109,7 @@ private fun IntegrationSettingsContent(
         IntegrationSettingsSection.Tmdb -> tmdbFocusRequester
         IntegrationSettingsSection.MdbList -> mdbListFocusRequester
         IntegrationSettingsSection.AnimeSkip -> animeSkipFocusRequester
+        IntegrationSettingsSection.Iptv -> iptvFocusRequester
     }
     val hubEntryTargetSection = hubReturnSection.takeIf {
         it != IntegrationSettingsSection.Hub
@@ -1123,6 +1124,7 @@ private fun IntegrationSettingsContent(
             IntegrationSettingsSection.Tmdb -> tmdbFocusRequester
             IntegrationSettingsSection.MdbList -> mdbListFocusRequester
             IntegrationSettingsSection.AnimeSkip -> animeSkipFocusRequester
+            IntegrationSettingsSection.Iptv -> iptvFocusRequester
         }
         runCatching { requester.requestFocus() }
     }
@@ -1214,6 +1216,19 @@ private fun IntegrationSettingsContent(
                                     }
                                 )
                             }
+                            item(key = "integration_hub_iptv") {
+                                SettingsActionRow(
+                                    title = stringResource(R.string.iptv_title),
+                                    subtitle = stringResource(R.string.iptv_settings_subtitle),
+                                    leadingIcon = Icons.Default.LiveTv,
+                                    onClick = { onSelectSection(IntegrationSettingsSection.Iptv) },
+                                    modifier = if (hubEntryTargetSection == IntegrationSettingsSection.Iptv) {
+                                        Modifier.focusRequester(hubEntryFocusRequester)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                            }
                         }
                         SettingsVerticalScrollIndicators(state = integrationHubState)
                     }
@@ -1247,6 +1262,10 @@ private fun IntegrationSettingsContent(
             AnimeSkipSettingsContent(
                 initialFocusRequester = animeSkipFocusRequester
             )
+        }
+
+        IntegrationSettingsSection.Iptv -> {
+            IptvSettingsContent(initialFocusRequester = iptvFocusRequester)
         }
     }
 }

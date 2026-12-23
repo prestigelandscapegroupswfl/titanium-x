@@ -154,6 +154,10 @@ data class SubtitleStyleSettings(
     val isPreferredLanguageSystemDefault: Boolean = true,
     val secondaryPreferredLanguage: String? = null,
     val useForcedSubtitles: Boolean = true,
+    /** Start with the file's own subtitle in the preferred language, ahead of an add-on one picked earlier. */
+    val startWithEmbedded: Boolean = true,
+    /** Audio already in the preferred subtitle language: start with no subtitle, not even a forced one. */
+    val startWithoutWhenAudioMatches: Boolean = false,
     val showOnlyPreferredLanguages: Boolean = false,
     val stripSdh: Boolean = true,
     val size: Int = 120, // Percentage (50-200)
@@ -271,6 +275,18 @@ object AudioLanguageOption {
     const val ORIGINAL = "original"  // Use content's original language (from TMDB)
 }
 
+/** What Down on the player's buttons opens: nothing (it hides the bar), or the title's info panel. */
+enum class PlayerInfoPanelStyle(val settingValue: String) {
+    OFF("off"),
+    SIMPLE("simple"),
+    DETAILED("detailed");
+
+    companion object {
+        fun fromSettingValue(value: String?): PlayerInfoPanelStyle =
+            entries.firstOrNull { it.settingValue == value } ?: DETAILED
+    }
+}
+
 enum class AudioOutputChannels(
     val settingValue: String,
     val displayLabel: String,
@@ -360,6 +376,8 @@ data class PlayerSettings(
     val playbackIssueReportsEnabled: Boolean = false,
     val pauseOverlayEnabled: Boolean = true,
     val osdClockEnabled: Boolean = true,
+    val infoPanelStyle: PlayerInfoPanelStyle = PlayerInfoPanelStyle.DETAILED,
+    val hiddenPlayerButtons: Set<PlayerControlButton> = emptySet(),
     val skipIntroEnabled: Boolean = true,
     val parentalGuideEnabled: Boolean = true,
     val autoSkipSegmentTypes: Set<AutoSkipSegmentType> = emptySet(),
@@ -519,7 +537,7 @@ data class PlayerSettings(
 }
 
 enum class StreamAutoPlayMode {
-    MANUAL, FIRST_STREAM, REGEX_MATCH
+    MANUAL, FIRST_STREAM, REGEX_MATCH, RECOMMENDED
 }
 
 enum class StreamAutoPlaySource {
@@ -716,6 +734,8 @@ class PlayerSettingsDataStore @Inject constructor(
     private val playbackIssueReportsEnabledKey = booleanPreferencesKey("playback_issue_reports_enabled")
     private val pauseOverlayEnabledKey = booleanPreferencesKey("pause_overlay_enabled")
     private val osdClockEnabledKey = booleanPreferencesKey("osd_clock_enabled")
+    private val infoPanelStyleKey = stringPreferencesKey("player_info_panel_style")
+    private val hiddenPlayerButtonsKey = stringSetPreferencesKey("hidden_player_buttons")
     private val skipIntroEnabledKey = booleanPreferencesKey("skip_intro_enabled")
     private val parentalGuideEnabledKey = booleanPreferencesKey("parental_guide_enabled")
     private val autoSkipSegmentTypesKey = stringSetPreferencesKey("auto_skip_segment_types")
@@ -791,6 +811,9 @@ class PlayerSettingsDataStore @Inject constructor(
     private val subtitlePreferredLanguageKey = stringPreferencesKey("subtitle_preferred_language")
     private val subtitleSecondaryLanguageKey = stringPreferencesKey("subtitle_secondary_language")
     private val subtitleUseForcedSubtitlesKey = booleanPreferencesKey("subtitle_use_forced_subtitles")
+    private val subtitleStartWithEmbeddedKey = booleanPreferencesKey("subtitle_start_with_embedded")
+    private val subtitleStartWithoutWhenAudioMatchesKey =
+        booleanPreferencesKey("subtitle_start_without_when_audio_matches")
     private val subtitleShowOnlyPreferredLanguagesKey = booleanPreferencesKey("subtitle_show_only_preferred_languages")
     private val subtitleStripSdhKey = booleanPreferencesKey("subtitle_strip_sdh")
     private val subtitleSizeKey = intPreferencesKey("subtitle_size")
@@ -1135,6 +1158,8 @@ class PlayerSettingsDataStore @Inject constructor(
                 playbackIssueReportsEnabled = prefs[playbackIssueReportsEnabledKey] ?: false,
                 pauseOverlayEnabled = prefs[pauseOverlayEnabledKey] ?: true,
                 osdClockEnabled = prefs[osdClockEnabledKey] ?: true,
+                infoPanelStyle = PlayerInfoPanelStyle.fromSettingValue(prefs[infoPanelStyleKey]),
+                hiddenPlayerButtons = PlayerControlButton.fromKeys(prefs[hiddenPlayerButtonsKey] ?: emptySet()),
                 skipIntroEnabled = prefs[skipIntroEnabledKey] ?: true,
                 parentalGuideEnabled = prefs[parentalGuideEnabledKey] ?: true,
                 autoSkipSegmentTypes = prefs[autoSkipSegmentTypesKey]
@@ -1271,6 +1296,8 @@ class PlayerSettingsDataStore @Inject constructor(
                         useForcedSubtitles = (prefs[subtitleUseForcedSubtitlesKey] ?: true) ||
                             prefs[subtitlePreferredLanguageKey]?.let(::normalizeSelectableLanguageCode) == SUBTITLE_LANGUAGE_FORCED ||
                             prefs[subtitleSecondaryLanguageKey]?.let(::normalizeSelectableLanguageCode) == SUBTITLE_LANGUAGE_FORCED,
+                        startWithEmbedded = prefs[subtitleStartWithEmbeddedKey] ?: true,
+                        startWithoutWhenAudioMatches = prefs[subtitleStartWithoutWhenAudioMatchesKey] ?: false,
                         showOnlyPreferredLanguages = prefs[subtitleShowOnlyPreferredLanguagesKey] ?: false,
                         stripSdh = prefs[subtitleStripSdhKey] ?: false,
                         size = prefs[subtitleSizeKey] ?: 100,
@@ -1489,9 +1516,22 @@ class PlayerSettingsDataStore @Inject constructor(
         }
     }
 
+    suspend fun setInfoPanelStyle(style: PlayerInfoPanelStyle) {
+        store().edit { prefs ->
+            prefs[infoPanelStyleKey] = style.settingValue
+        }
+    }
+
     suspend fun setOsdClockEnabled(enabled: Boolean) {
         store().edit { prefs ->
             prefs[osdClockEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setPlayerButtonVisible(button: PlayerControlButton, visible: Boolean) {
+        store().edit { prefs ->
+            val current = prefs[hiddenPlayerButtonsKey] ?: emptySet()
+            prefs[hiddenPlayerButtonsKey] = if (visible) current - button.key else current + button.key
         }
     }
 
@@ -1564,6 +1604,11 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setStreamAutoPlayMode(mode: StreamAutoPlayMode) {
         store().edit { prefs ->
             prefs[streamAutoPlayModeKey] = mode.name
+            // The recommended mode moves on to the next source when one does not open. The engine
+            // switch reacts to the same failure, so it keeps its turn when it is on.
+            if (mode == StreamAutoPlayMode.RECOMMENDED && prefs[autoSwitchInternalPlayerOnErrorKey] != true) {
+                prefs[streamAutoPlayFallbackOnFailureKey] = true
+            }
         }
     }
 
@@ -2052,6 +2097,18 @@ class PlayerSettingsDataStore @Inject constructor(
     suspend fun setUseForcedSubtitles(enabled: Boolean) {
         store().edit { prefs ->
             prefs[subtitleUseForcedSubtitlesKey] = enabled
+        }
+    }
+
+    suspend fun setSubtitleStartWithoutWhenAudioMatches(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[subtitleStartWithoutWhenAudioMatchesKey] = enabled
+        }
+    }
+
+    suspend fun setSubtitleStartWithEmbedded(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[subtitleStartWithEmbeddedKey] = enabled
         }
     }
 

@@ -69,6 +69,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     @Inject lateinit var plexArtworkSigner: Lazy<PlexArtworkSigner>
     @Inject lateinit var siloArtworkRefresher: Lazy<SiloArtworkRefresher>
     @Inject lateinit var homeCatalogPrefetcher: Lazy<HomeCatalogPrefetcher>
+    @Inject lateinit var xtreamVodRepository: Lazy<com.nuvio.tv.data.iptv.XtreamVodRepository>
 
     private val appStartupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val deferredServicesStarted = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -80,6 +81,16 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
         appStartupScope.launch {
             libraryStatusAutomation.get().start()
+        }
+        // IPTV fork: creating it reads the Xtream logins and starts the daily VOD list update,
+        // which otherwise waited for the first stream list or the IPTV settings.
+        appStartupScope.launch {
+            xtreamVodRepository.get()
+        }
+        appStartupScope.launch {
+            com.nuvio.tv.core.player.RecommendedSource.readDevice(this@NuvioApplication)
+            com.nuvio.tv.core.player.ConnectionSpeed.load(this@NuvioApplication)
+            com.nuvio.tv.core.player.FailedSources.load(this@NuvioApplication)
         }
     }
 

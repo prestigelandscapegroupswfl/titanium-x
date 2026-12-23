@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.components
 
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.Icons
+import com.nuvio.tv.ui.components.glass.GlassMenuRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
@@ -32,39 +36,22 @@ fun PlayManualOverrideDialog(
         primaryFocusRequester.requestFocus()
     }
 
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = title,
-        subtitle = subtitle
-    ) {
+    NuvioDialog(onDismiss = onDismiss, title = title, subtitle = subtitle, menu = true) {
         if (showPlayManually) {
-            Button(
+            GlassMenuRow(
+                label = stringResource(R.string.play_manually),
+                icon = Icons.Default.PlayArrow,
                 onClick = onPlayManually,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(primaryFocusRequester),
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(stringResource(R.string.play_manually))
-            }
+                modifier = Modifier.focusRequester(primaryFocusRequester)
+            )
         }
-
         if (showStartFromBeginning) {
-            Button(
+            GlassMenuRow(
+                label = stringResource(R.string.cw_action_start_from_beginning),
+                icon = Icons.Default.Replay,
                 onClick = onStartFromBeginning,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (!showPlayManually) Modifier.focusRequester(primaryFocusRequester) else Modifier),
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
-            ) {
-                Text(stringResource(R.string.cw_action_start_from_beginning))
-            }
+                modifier = if (!showPlayManually) Modifier.focusRequester(primaryFocusRequester) else Modifier
+            )
         }
     }
 }

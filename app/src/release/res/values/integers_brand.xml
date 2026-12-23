@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Alpha wordmark has a second line (ALPHA), so it is drawn larger. -->
+    <integer name="brand_wordmark_scale_percent">145</integer>
+</resources>

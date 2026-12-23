@@ -10,6 +10,7 @@ import com.nuvio.tv.core.poster.CustomPosterScreen
 import com.nuvio.tv.core.poster.patternForScreen
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.core.tmdb.TmdbEnrichment
+import com.nuvio.tv.core.tmdb.withNetworkLogo
 import com.nuvio.tv.data.mediaserver.ServerItemRef
 import com.nuvio.tv.data.trailer.TrailerPlaybackSource
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
@@ -69,7 +70,7 @@ private data class LayoutUiPrefs(
     val showFullReleaseDate: Boolean,
     val modernLandscapePostersEnabled: Boolean,
     val alwaysShowLandscapeClearlogo: Boolean = false,
-    val heroDescriptionAutoScrollEnabled: Boolean = false,
+    val heroDescriptionAutoScrollEnabled: Boolean = true,
     val modernHeroFullScreenBackdropEnabled: Boolean,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility,
     val detailImdbRatingsVisibility: DetailImdbRatingsVisibility = DetailImdbRatingsVisibility.SHOW_ALL,
@@ -194,6 +195,14 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             posterCardHeightDp = posterCardHeightDp,
             posterCardCornerRadiusDp = posterCardCornerRadiusDp
         )
+    }
+
+    viewModelScope.launch {
+        layoutPreferenceDataStore.rowPosterStyles
+            .distinctUntilChanged()
+            .collect { styles ->
+                _uiState.update { it.copy(modernRowStyles = styles) }
+            }
     }
 
     viewModelScope.launch {
@@ -359,6 +368,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                             continueWatchingItems = overlay.continueWatchingItems,
                             upcomingItems = overlay.upcomingItems,
                             useLandscapePosters = state.modernLandscapePostersEnabled,
+                            rowStyles = state.modernRowStyles,
                             showCatalogTypeSuffix = state.catalogTypeSuffixEnabled,
                             showFullReleaseDate = state.showFullReleaseDate,
                             showImdbRatings = state.homeImdbRatingsVisibility.showRatings,
@@ -375,6 +385,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                                 && old.continueWatchingItems == new.continueWatchingItems
                                 && old.upcomingItems == new.upcomingItems
                                 && old.useLandscapePosters == new.useLandscapePosters
+                                && old.rowStyles == new.rowStyles
                                 && old.showCatalogTypeSuffix == new.showCatalogTypeSuffix
                                 && old.showFullReleaseDate == new.showFullReleaseDate
                                 && old.showImdbRatings == new.showImdbRatings
@@ -494,7 +505,7 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     trailerPreviewJob = viewModelScope.launch(Dispatchers.IO) {
         try {
             // Debounce: wait for focus to settle before hitting network
-            delay(180)
+            delay(com.nuvio.tv.data.trailer.TRAILER_LOOKUP_SETTLE_MS)
 
             // Only the LATEST request proceeds — all earlier ones are stale
             if (trailerPreviewRequestVersion != requestVersion) {
@@ -952,6 +963,9 @@ private fun HomeViewModel.updateCatalogItemWithTmdb(itemId: String, enrichment: 
                 ageRating = enrichment.ageRating ?: merged.ageRating,
                 status = enrichment.status ?: merged.status
             )
+        }
+        if (currentTmdbSettings.useNetworks) {
+            merged = merged.withNetworkLogo(enrichment)
         }
         return merged
     }

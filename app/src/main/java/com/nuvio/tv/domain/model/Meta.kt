@@ -28,7 +28,16 @@ data class Meta(
     val videos: List<Video>,
     val productionCompanies: List<MetaCompany> = emptyList(),
     val networks: List<MetaCompany> = emptyList(),
+    /** Movies: the streaming services (TMDB watch providers) shown where a show has its network. */
+    val watchProviders: List<MetaCompany> = emptyList(),
     val ageRating: String? = null,
+    /** Movies: the coming digital release day (yyyy-MM-dd); null once it is out or when unknown. */
+    val digitalReleaseDate: String? = null,
+    /** The streaming service it comes to and the day, which may be later than [digitalReleaseDate]. */
+    val streamingPlatform: String? = null,
+    val streamingReleaseDate: String? = null,
+    val streamingPlatformLogo: String? = null,
+    val theatricalReleaseDate: String? = null,
     val country: String?,
     val awards: String?,
     val language: String?,
@@ -214,7 +223,11 @@ data class MetaCastMember(
 data class MetaCompany(
     val name: String,
     val logo: String? = null,
-    val tmdbId: Int? = null
+    val tmdbId: Int? = null,
+    /** A streaming service whose [logo] is its network logo, as shows have, not its app icon. */
+    val hasNetworkLogo: Boolean = false,
+    /** Shown on posters, the hero and details instead of [logo]; the company itself stays as it is. */
+    val badgeLogo: String? = null
 )
 
 @Immutable

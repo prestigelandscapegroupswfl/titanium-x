@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.screens.player
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -77,21 +81,12 @@ fun LoadingOverlay(
             animationSpec = tween(durationMillis = 700, delayMillis = 400, easing = LinearEasing),
             label = "loadingLogoAlpha"
         )
-        val infiniteTransition = rememberInfiniteTransition(label = "loadingLogoPulse")
-        val logoScale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.04f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "loadingLogoScale"
-        )
+        val logoScale by rememberLoadingLogoScale()
         val backdropRequest = remember(context, backdropUrl) {
             backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
                 ImageRequest.Builder(context)
                     .data(url)
-                    .crossfade(true)
+                    .crossfade(!UiEffects.lightMode.value)
                     .build()
             }
         }
@@ -99,7 +94,7 @@ fun LoadingOverlay(
             logoUrl?.takeIf { it.isNotBlank() }?.let { url ->
                 ImageRequest.Builder(context)
                     .data(url)
-                    .crossfade(true)
+                    .crossfade(!UiEffects.lightMode.value)
                     .build()
             }
         }
@@ -294,4 +289,20 @@ fun LoadingOverlay(
             }
         }
     }
+}
+
+/** Slow pulse of the loading logo; in light mode the logo stands still. */
+@Composable
+private fun rememberLoadingLogoScale(): State<Float> {
+    val lightMode by UiEffects.lightMode.collectAsState()
+    if (lightMode) return remember { mutableFloatStateOf(1f) }
+    return rememberInfiniteTransition(label = "loadingLogoPulse").animateFloat(
+        initialValue = 1f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "loadingLogoScale"
+    )
 }

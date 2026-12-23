@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_simple_no_streams">Bu içerik için kaynak bulunamadı.</string>
+    <string name="error_simple_hint_no_streams">Daha sonra yeniden dene ya da başka bir eklenti ekle.</string>
+    <string name="error_simple_streams_failed">Kaynaklar yüklenemedi.</string>
+    <string name="error_simple_no_meta">Bu içeriğin bilgileri bulunamadı.</string>
+    <string name="error_simple_meta_failed">Bu içeriğin bilgileri yüklenemedi.</string>
+    <string name="error_simple_hint_needs_addon">Bu içeriği destekleyen bir eklenti gerekiyor.</string>
+    <string name="error_simple_no_connection">Bağlantı kurulamadı.</string>
+    <string name="error_simple_hint_connection">İnternetini kontrol edip yeniden dene.</string>
+    <string name="error_simple_hint_addon">%1$s yanıt vermiyor. Biraz sonra yeniden dene.</string>
+    <string name="error_simple_details">Ayrıntılar</string>
+    <string name="error_simple_hide_details">Ayrıntıları gizle</string>
+</resources>

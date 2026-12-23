@@ -94,7 +94,7 @@
     <string name="hero_director">Regissör: %1$s</string>
     <string name="hero_writer">Manusförfattare: %1$s</string>
     <string name="hero_play">Spela upp</string>
-    <string name="hero_play_episode">Spela upp S%1$d E%2$d</string>
+    <string name="hero_play_episode">Spela upp S%1$d · E%2$d</string>
     <string name="hero_add_to_library">Lägg till i biblioteket</string>
     <string name="hero_remove_from_library">Ta bort från biblioteket</string>
     <string name="hero_mark_watched">Markera som sedd</string>
@@ -150,9 +150,9 @@
     <!-- MetaDetailsScreen -->
     <string name="detail_btn_play">Spela upp</string>
     <string name="detail_btn_resume">Återuppta</string>
-    <string name="detail_btn_play_episode">Spela upp S%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">Återuppta S%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">Nästa S%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">Spela upp S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Återuppta S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Nästa S%1$d · E%2$d</string>
     <string name="detail_tab_cast">Skapare och medverkande</string>
     <string name="cast_role_creator">Skapare</string>
     <string name="cast_role_director">Regissör</string>
@@ -2240,7 +2240,7 @@
     <!-- Missing: Detail comments -->
     <string name="detail_comments_title">Kommentarer</string>
     <string name="detail_comments_subtitle">Recensioner från Trakt</string>
-    <string name="detail_comments_subtitle_episode">Recensioner från Trakt för S%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">Recensioner från Trakt för S%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Serie</string>
     <string name="detail_comments_mode_episode">Avsnitt</string>
     <string name="detail_comments_mode_episode_change">Byt avsnitt (%1$s)</string>
@@ -2911,7 +2911,7 @@
     <string name="subtitle_timing_capturing">Registrerar…</string>
 
     <!-- Season/episode code shown in player UI -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
 
     <!-- StreamInfoOverlay -->
     <string name="stream_info_player_engine">Spelarmotor</string>
@@ -3065,7 +3065,7 @@
     <string name="subtitle_style_weight">Teckenvikt</string>
 
     <!-- Stream screen -->
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
 
     <!-- Episode ratings -->
     <string name="ratings_season_label">S%1$d</string>
@@ -3727,7 +3727,7 @@
     <string name="party_error_rate_limited">För många försök. Försök igen om några minuter.</string>
     <string name="party_error_network">Det gick inte att ansluta till visningsgruppen. Kontrollera nätverksanslutningen.</string>
     <string name="party_source">Gruppens källa</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">Endast jag kan styra uppspelningen</string>
     <string name="party_host_only_description">Andra kan fortfarande pausa eller spola tillbaka hos sig.</string>
     <string name="party_host_only_note">Endast värden kan styra uppspelningen</string>

@@ -1,0 +1,194 @@
+// Ported from Nuvio One (github.com/zoga2o3-ops/Nuvio-One, GPL-3.0), livetv/ondemand/OnDemandDatabase.kt
+// (its title helpers): provider titles cleaned for matching against TMDB titles.
+package com.nuvio.tv.data.iptv
+
+internal object VodTitles {
+    /** Lower case, letters and digits only, with years and quality tags taken out. */
+    fun normalize(s: String): String = normalizeWords(s).joinToString("")
+
+    private val PREFIX = Regex("""^(\[[^\]]*\]|\|[^|]*\||[A-Z]{2,4}\s*[-|:]\s+)+""")
+    // Built once: building a pattern is slow, and these run for every title on screen.
+    private val YEAR_IN_BRACKETS_TRAIL = Regex("""\s*\((19|20)\d{2}\)""")
+    private val YEAR_AT_END = Regex("""\s*[-|]\s*(19|20)\d{2}\s*$""")
+    private val QUALITY_AT_END = Regex("""(?i)\s*[\[(]?\b(4k|uhd|fhd|hd|sd|1080p|720p|2160p|hdr|multi|multi-?sub|vostfr|dub|sub)\b[\])]?\s*$""")
+    private val YEAR_WORD = Regex("""(19|20)\d{2}""")
+    private val YEAR_ANYWHERE = Regex("""\b(19|20)\d{2}\b""")
+    private val YEAR_IN_BRACKETS = Regex("""\((19|20)\d{2}\)""")
+    private val NON_WORD = Regex("""[^\p{L}\p{N}]+""")
+
+    /** Cleaned titles already worked out, by provider title (the same names come up again and again). */
+    private val displayTitles = BoundedCache(5_000)
+    private val NOISE = Regex("""\b(4k|uhd|fhd|hd|sd|1080p|720p|2160p|multi|sub|dub|vostfr)\b""")
+
+    /**
+     * The title without the provider's decorations: language / country / service tags in
+     * front ("EN - ", "|EN| ", "[US] ", "NF - "), a year in brackets, and quality tags.
+     * "EN  - Coyote vs. Acme (2026) 4K" becomes "Coyote vs. Acme".
+     */
+    /** Every provider's learned title tags, lower case. */
+    @Volatile var knownPrefixes: Set<String> = emptySet()
+        set(value) { field = value; displayTitles.clear() }
+
+    private val SEGMENT = Regex("""^\s*(.{1,30}?)\s*(?:\s[-–—|]\s|\s?\|\s?|:\s)""")
+
+    /** The bit before the first separator, lower case, or null. */
+    internal fun leadingSegment(name: String): String? =
+        SEGMENT.find(name)?.groupValues?.get(1)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Looks like a provider tag even without learning it: one short "word" (no spaces),
+     * mostly capitals, digits or symbols, like "4K-D+", "4k-NF", "EN", "NF", "UHD-DV".
+     * Real titles ("Spider-Man", "Mission: Impossible") don't fit.
+     */
+    private fun looksLikeTag(segment: String): Boolean {
+        val t = segment.trim()
+        if (t.length !in 2..12 || t.any { it.isWhitespace() }) return false
+        if (t.all { it.isDigit() }) return false // "2001 - A Space Odyssey"
+        val upper = t.count { it.isUpperCase() }
+        val lower = t.count { it.isLowerCase() }
+        return upper >= lower && t.any { it.isLetterOrDigit() }
+    }
+
+    private fun stripTags(s: String): String {
+        var out = s.trim()
+        repeat(3) {
+            val m = SEGMENT.find(out) ?: return out
+            val seg = m.groupValues[1].trim()
+            if (seg.lowercase() in knownPrefixes || looksLikeTag(seg)) {
+                val rest = out.substring(m.range.last + 1).trim()
+                if (rest.isBlank()) return out
+                out = rest
+            } else return out
+        }
+        return out
+    }
+
+    fun displayTitle(s: String): String {
+        displayTitles[s]?.let { return it }
+        return cleanTitle(s).also { displayTitles[s] = it }
+    }
+
+    /**
+     * Names written with dots instead of spaces, the way file names often are
+     * ("EN-TOP -181.Mad.Max.Fury.Road.2015"): spaces back, a "TOP -181" list number in
+     * front and the year at the end taken off, so it reads "Mad Max Fury Road" (the year is
+     * still used for sorting). Other names are left as they are.
+     */
+    private fun undotted(s: String): String {
+        if (DOTTED_WORDS.findAll(s).count() < 2 || s.count { it == ' ' } > s.count { it == '.' }) return s
+        var t = s.replace(DOT_BETWEEN, " ").trim()
+        t = t.replace(TOP_LIST_NUMBER, "").trim()
+        val y = TRAILING_BARE_YEAR.find(t)
+        if (y != null && t.substring(0, y.range.first).any { it.isLetter() }) t = t.substring(0, y.range.first).trim()
+        return t.ifBlank { s }
+    }
+    private val DOTTED_WORDS = Regex("""[\p{L}\p{N}]\.[\p{L}]""")
+    private val DOT_BETWEEN = Regex("""(?<=[\p{L}\p{N}])\.(?=[\p{L}\p{N}])""")
+    private val TOP_LIST_NUMBER = Regex("""(?i)^\s*(?:[a-z]{2,4}\s*-\s*)?top\s*[-#]?\s*\d{0,4}\s*[-.:)]?\s*""")
+    private val TRAILING_BARE_YEAR = Regex("""\s(?:19|20)\d{2}\s*$""")
+
+    private fun cleanTitle(raw: String): String {
+        val s = undotted(raw)
+        var t = stripTags(s).replace(PREFIX, "")
+            .replace(YEAR_IN_BRACKETS_TRAIL, "")
+            .replace(YEAR_AT_END, "")
+            .replace(QUALITY_AT_END, "")
+            .trim()
+        // More of the decorations other IPTV apps take off (OwnTV's title cleaner): flags,
+        // tags in brackets ("[MULTI-SUB]", "(VOSTFR)"), release words anywhere ("WEB-DL",
+        // "x265", "5.1"), and a capital language tag at the very end ("Movie FR").
+        // Never down to nothing.
+        val before = t
+        t = t.replace(EMOJI_FLAG, " ")
+            .replace(BRACKET_TAG) { m -> if (RELEASE_WORDS.containsMatchIn(m.value) || SHORT_CAPS.matches(m.value)) " " else m.value }
+            .replace(RELEASE_WORDS, " ")
+            .replace(TRAILING_LANG_TAG, "")
+            .replace(MULTI_SPACE, " ")
+            .trim()
+            .trim('-', '–', '—', '|', ':', '.', '_', ' ')
+        if (t.isBlank() || t.none { it.isLetterOrDigit() }) t = before
+        return t.ifBlank { s.trim() }
+    }
+
+    private val EMOJI_FLAG = Regex("[\\x{1F1E6}-\\x{1F1FF}]")
+    private val BRACKET_TAG = Regex("""[\[{(][^\[\]{}()]*[\]})]""")
+    private val SHORT_CAPS = Regex("""[\[{(]\s*[A-Z]{2,4}\s*[\]})]""")
+    private val RELEASE_WORDS = Regex(
+        "(?i)\\b(uhd|fhd|hevc|h\\.?265|h\\.?264|x265|x264|hdr10\\+?|hdr|dolby\\s+vision|atmos|" +
+            "multi[- ]?subs?|multisub|dual[- ]?audio|remux|web[- ]?dl|webrip|bluray|blu-ray|bdrip|dvdrip|hdrip|" +
+            "vostfr|vost|subbed|dubbed|dublado|legendado|truefrench|hdlight|" +
+            "10bit|8bit|60fps|50fps|aac|e?ac3|dts|ddp|[257]\\.1|hdtc|hdcam|camrip|1080p|720p|2160p|480p)\\b"
+    )
+    private val TRAILING_LANG_TAG = Regex("""\s+(?:FR|EN|DE|ES|PT|NL|PL|TR|AR|RU|LAT|SUB|DUB|MULTI)$""")
+    private val MULTI_SPACE = Regex("""\s{2,}""")
+
+    private val TRAILING_EXTRA = setOf("uk", "us", "usa", "au", "aus", "ca", "nz", "ie", "gb", "de", "fr", "es", "it", "nl")
+
+    /**
+     * The core of a title for loose matching: cleaned of provider tags, with a trailing year
+     * or country tag dropped. "EN - Big Brother UK 2023" and "Big Brother (2023)" both
+     * become "bigbrother" (the year is then compared separately).
+     */
+    fun coreKey(name: String): String {
+        val words = normalizeWords(displayTitle(name)).toMutableList()
+        while (words.size > 1) {
+            val last = words.last()
+            if (last in TRAILING_EXTRA || YEAR_WORD.matches(last)) words.removeAt(words.lastIndex) else break
+        }
+        return words.joinToString("")
+    }
+
+    /** A year in a provider title ("Big Brother UK 2023"), if any. */
+    fun yearInTitle(name: String): Int? = YEAR_ANYWHERE.findAll(name).lastOrNull()?.value?.toIntOrNull()
+
+    /** The latest believable release year (next year, for titles listed early). */
+    fun latestYear(): Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1
+
+    /**
+     * A title's release year from its name, for sorting: only a year the provider added to
+     * the name, in brackets ("Movie (2018)") or at the end ("Movie - 2018", "Movie 2018").
+     * A number that's part of the title ("2038 Origin Unknown", "1917", "2001: A Space
+     * Odyssey") isn't one, and neither is a year still to come.
+     */
+    fun releaseYearInName(name: String): Int? {
+        val latest = latestYear()
+        YEAR_IN_BRACKETS.findAll(name).lastOrNull()?.value?.trim('(', ')')?.toIntOrNull()
+            ?.takeIf { it <= latest }?.let { return it }
+        // At the end, after the title (quality tags like "4K" or "1080p" set aside).
+        var rest = name.trim()
+        repeat(3) { rest = rest.replace(QUALITY_AT_END, "").trim() }
+        val m = TRAILING_YEAR.find(rest) ?: return null
+        val before = rest.substring(0, m.range.first).trim()
+        // Something has to come before it (a title that's only a year is a title).
+        if (before.none { it.isLetter() }) return null
+        return m.groupValues[1].toIntOrNull()?.takeIf { it <= latest }
+    }
+
+    private val TRAILING_YEAR = Regex("""(?:^|[\s\-|:,.])((?:19|20)\d{2})\s*$""")
+
+    fun normalizeWords(s: String): List<String> =
+        s.replace(PREFIX, "")
+            .replace(YEAR_IN_BRACKETS, " ")
+            .lowercase()
+            .replace(NOISE, " ")
+            .split(NON_WORD)
+            .filter { it.isNotBlank() }
+
+    /** A small least-recently-used map, safe to share between threads. */
+    private class BoundedCache(private val max: Int) {
+        private val map = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > max
+        }
+
+        @Synchronized
+        operator fun get(key: String): String? = map[key]
+
+        @Synchronized
+        operator fun set(key: String, value: String) {
+            map[key] = value
+        }
+
+        @Synchronized
+        fun clear() = map.clear()
+    }
+}

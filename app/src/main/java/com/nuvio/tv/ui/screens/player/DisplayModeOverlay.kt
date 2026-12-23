@@ -39,7 +39,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private val ROW_HEIGHT = 18.dp
+private val ROW_HEIGHT = 24.dp
 private val ROW_GAP = NuvioTheme.spacing.xxs
 
 @Composable
@@ -114,7 +114,7 @@ fun DisplayModeOverlay(
         if (statusMessage != null) {
             Text(
                 text = statusMessage,
-                fontSize = 11.sp,
+                fontSize = 15.sp,
                 color = NuvioTheme.colors.Secondary,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.End,
@@ -140,20 +140,24 @@ fun DisplayModeOverlay(
                     ) {
                         Text(
                             text = item.first,
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            style = playerOverlayTextStyle,
                             textAlign = TextAlign.End
                         )
                         Text(
                             text = " - ",
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = 15.sp,
+                            color = Color.White.copy(alpha = 0.7f),
+                        style = playerOverlayTextStyle,
                         )
                         Text(
                             text = item.second.keepLtr(),
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 15.sp,
+                            color = Color.White.copy(alpha = 0.92f),
+                        fontWeight = FontWeight.SemiBold,
+                        style = playerOverlayTextStyle,
                             textAlign = TextAlign.End
                         )
                     }

@@ -15,6 +15,8 @@ internal object LaunchAnimationGpu {
     private const val PREFERENCES = "launch_animation"
     private const val KEY_SURFACE_STARTED = "surface_started"
     private const val KEY_SURFACE_DISABLED = "surface_disabled"
+    /** NuvioTV fork: false keeps the surface splash on every device (see [surfaceSupported]). */
+    private const val FORK_WINDOW_FALLBACK_BY_DEVICE = false
     private val UtgardRenderer = Regex("""Mali-[234]\d0""", RegexOption.IGNORE_CASE)
 
     @Volatile
@@ -28,6 +30,13 @@ internal object LaunchAnimationGpu {
         val supported = if (preferences.getBoolean(KEY_SURFACE_DISABLED, false)) {
             Log.i(TAG, "surface=false after an unfinished surface splash")
             false
+        } else if (!FORK_WINDOW_FALLBACK_BY_DEVICE) {
+            // NuvioTV fork: the window splash runs on the main thread, which app start keeps busy for
+            // seconds on a Mi Box (Android 9, Mali-450), so the animation froze on its first frame.
+            // The surface splash (own thread) ran fine there in build 49; the unfinished-splash
+            // fallback above still switches to the window if a device ever fails to finish it.
+            Log.i(TAG, "fork surface=true")
+            true
         } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             Log.i(TAG, "sdk=${Build.VERSION.SDK_INT} surface=false")
             false

@@ -40,5 +40,7 @@ internal data class PlaybackAvailability(
         scrapers.any { it.enabled && it.supportsType(type) } ||
         // Built-in sources are searched on play, so a title can play even with no addon installed.
         (usenetReady && builtInUsenetCanSearch(type, videoId)) ||
-        serverStreams(type, videoId)
+        serverStreams(type, videoId) ||
+        // IPTV fork: an Xtream login's movies and series may have it (offered as the "VOD" group).
+        ((type == "movie" || type == "series") && com.nuvio.tv.data.iptv.XtreamVodRepository.offeredInStreams)
 }

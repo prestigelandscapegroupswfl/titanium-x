@@ -17,6 +17,13 @@ fun formatRuntimeMinutes(totalMinutes: Int, locale: Locale = Locale.getDefault()
     if (totalMinutes <= 0) return null
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
+    // ICU's narrow Turkish units do not match each other ("1 sa 39d", "2s 8d"), so they are spelled out.
+    if (locale.language == "tr") {
+        return listOfNotNull(
+            hours.takeIf { it > 0 }?.let { "$it sa" },
+            minutes.takeIf { it > 0 }?.let { "$it dk" }
+        ).joinToString(" ")
+    }
     val parts = buildList {
         if (hours > 0) add(Measure(hours, MeasureUnit.HOUR))
         if (minutes > 0) add(Measure(minutes, MeasureUnit.MINUTE))

@@ -37,6 +37,8 @@ internal fun PlayerOverlayScaffold(
     dismissOnCenter: Boolean = false,
     dismissOnBackgroundClick: Boolean = false,
     overlayTint: Color = Color.Black.copy(alpha = 0.34f),
+    /** False for side panels: no full-screen scrim, the video stays visible. */
+    scrim: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(),
     topEndContent: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
@@ -126,6 +128,7 @@ internal fun PlayerOverlayScaffold(
                             )
                         )
                         onDrawBehind {
+                            if (!scrim) return@onDrawBehind
                             drawRect(brush = horizontalGradient)
                             if (overlayTint.alpha > 0f) {
                                 drawRect(color = overlayTint)

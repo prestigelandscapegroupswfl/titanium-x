@@ -849,8 +849,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                         setParameters(buildUponParameters().setPreferredTextLanguage(locale.isO3Language))
                     }
                 }
-                // Forced mode: disable ExoPlayer auto text selection; our logic handles it.
-                if (playerSettings.subtitleStyle.useForcedSubtitles) {
+                // The choice depends on the audio: disable ExoPlayer auto text selection; our logic handles it.
+                if (playerSettings.subtitleStyle.let { it.useForcedSubtitles || it.startWithoutWhenAudioMatches }) {
                     setParameters(buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true))
                 }
                 // When forced subtitles are disabled, tell ExoPlayer to ignore
@@ -2894,7 +2894,9 @@ private class SafeBandwidthMeter(
 
     override fun getTimeToFirstByteEstimateUs(): Long = delegate.timeToFirstByteEstimateUs
 
-    override fun getTransferListener(): androidx.media3.datasource.TransferListener? = delegate.transferListener
+    private val speedListener = com.nuvio.tv.core.player.SpeedTransferListener(delegate.transferListener)
+
+    override fun getTransferListener(): androidx.media3.datasource.TransferListener = speedListener
 
     override fun addEventListener(
         eventHandler: android.os.Handler,
@@ -3036,6 +3038,10 @@ private fun PlayerRuntimeController.recordFirstFrameDiagnostics(
     if (_uiState.value.showStreamInfoOverlay) {
         val refreshedInfo = buildStreamInfoData()
         _uiState.update { it.copy(streamInfoData = refreshedInfo) }
+    }
+    if (_uiState.value.infoPanel != null) {
+        val refreshedPanel = buildInfoPanelData()
+        _uiState.update { if (it.infoPanel != null) it.copy(infoPanel = refreshedPanel) else it }
     }
     scope.launch {
         runCatching {

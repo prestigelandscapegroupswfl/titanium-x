@@ -16,6 +16,7 @@ import com.nuvio.tv.core.tmdb.TmdbService
 import com.nuvio.tv.data.local.AuthSessionNoticeDataStore
 import com.nuvio.tv.data.local.CollectionsDataStore
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
+import com.nuvio.tv.data.local.TrailerSettingsDataStore
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.StartupAuthNotice
 import com.nuvio.tv.data.local.MDBListSettingsDataStore
@@ -84,6 +85,7 @@ class HomeViewModel @Inject constructor(
     internal val episodeShuffle: com.nuvio.tv.domain.model.EpisodeShuffle,
     internal val collectionsDataStore: CollectionsDataStore,
     internal val layoutPreferenceDataStore: LayoutPreferenceDataStore,
+    internal val trailerSettingsDataStore: TrailerSettingsDataStore,
     internal val playerSettingsDataStore: PlayerSettingsDataStore,
     internal val tmdbSettingsDataStore: TmdbSettingsDataStore,
     internal val mdbListSettingsDataStore: MDBListSettingsDataStore,
@@ -418,6 +420,12 @@ class HomeViewModel @Inject constructor(
         // previous session's hero backdrop (the nav session end resets it too). Home -> Details ->
         // Back keeps this ViewModel, and the seed.
         HeroBackdropState.reset()
+        viewModelScope.launch {
+            trailerSettingsDataStore.settings
+                .map { it.delaySeconds }
+                .distinctUntilChanged()
+                .collect { seconds -> _uiState.update { it.copy(trailerDelaySeconds = seconds) } }
+        }
         viewModelScope.launch {
             layoutPreferenceDataStore.focusedPosterTrailerContinueInDetails.collect { enabled ->
                 continueTrailerInDetails = enabled

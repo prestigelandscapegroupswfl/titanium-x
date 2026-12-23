@@ -32,6 +32,7 @@ internal fun PlaybackSettingsSections(
     transparentLetterbox: Boolean,
     zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
+    playerExitToHome: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
     onMemorySettingChanged: () -> Unit,
@@ -73,6 +74,7 @@ internal fun PlaybackSettingsSections(
                         transparentLetterbox = transparentLetterbox,
                         zeroDoviLevel5 = zeroDoviLevel5,
                         releaseDecoderOnBackground = releaseDecoderOnBackground,
+                        playerExitToHome = playerExitToHome,
                         onUpdate = onUpdate,
                         onOpenDialog = onOpenDialog,
                         onMemorySettingChanged = onMemorySettingChanged,
@@ -93,18 +95,20 @@ private fun PlaybackSectionContent(
     transparentLetterbox: Boolean,
     zeroDoviLevel5: Boolean,
     releaseDecoderOnBackground: Boolean,
+    playerExitToHome: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit,
     onMemorySettingChanged: () -> Unit,
     onClearTorrentCache: () -> Unit
 ) {
     when (section) {
-        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, releaseDecoderOnBackground, onUpdate, onOpenDialog)
+        PlaybackSection.PLAYER -> PlaybackPlayerSection(playerSettings, releaseDecoderOnBackground, playerExitToHome, onUpdate, onOpenDialog)
         PlaybackSection.STREAM_SELECTION -> PlaybackStreamSelectionSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.UP_NEXT -> PlaybackUpNextSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.SKIP_SEGMENTS -> PlaybackSkipSegmentsSection(playerSettings, onUpdate)
-        PlaybackSection.PLAYER_INTERFACE -> PlaybackPlayerInterfaceSection(playerSettings, onUpdate)
+        PlaybackSection.PLAYER_INTERFACE -> PlaybackPlayerInterfaceSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.AUDIO -> PlaybackAudioSection(playerSettings, onUpdate, onOpenDialog)
+        PlaybackSection.SEEK_THUMBNAILS -> PlaybackSeekThumbnailSection()
         PlaybackSection.SUBTITLES -> PlaybackSubtitlesSection(playerSettings, onUpdate, onOpenDialog)
         PlaybackSection.VIDEO -> PlaybackVideoSection(playerSettings, transparentLetterbox, zeroDoviLevel5, onUpdate, onOpenDialog)
         PlaybackSection.BUFFER_NETWORK -> PlaybackBufferNetworkSection(playerSettings, onUpdate, onMemorySettingChanged)
@@ -136,6 +140,14 @@ internal fun PlaybackSettingsDialogs(
             currentEngine = settings.internalPlayerEngine,
             onEngineSelected = { engine ->
                 onUpdate { setInternalPlayerEngine(engine) }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
+        PlaybackDialog.INFO_PANEL -> PlayerInfoPanelDialog(
+            currentStyle = settings.infoPanelStyle,
+            onStyleSelected = { style ->
+                onUpdate { setInfoPanelStyle(style) }
                 onDismiss()
             },
             onDismiss = onDismiss

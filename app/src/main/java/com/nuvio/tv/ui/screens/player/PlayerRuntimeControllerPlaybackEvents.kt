@@ -1529,7 +1529,8 @@ fun PlayerRuntimeController.scheduleHideControls() {
             !_uiState.value.showChaptersPanel &&
             !_uiState.value.showPartyPanel &&
             !_uiState.value.showStreamInfoOverlay) {
-            _uiState.update { it.copy(showControls = false) }
+            // The info panel stands in for the bar, so it leaves with it.
+            _uiState.update { it.copy(showControls = false, infoPanel = null) }
         }
     }
 }
@@ -1637,7 +1638,7 @@ internal fun PlayerRuntimeController.schedulePauseOverlay() {
         val anyPanelOpen = s.showSubtitleOverlay || s.showSubtitleStylePanel ||
             s.showSpeedDialog || s.showMoreDialog || s.showDiscTitlesDialog || s.showEpisodesPanel ||
             s.showSourcesPanel || s.showChaptersPanel || s.showAudioOverlay || s.showStreamInfoOverlay ||
-            s.showSubtitleTimingDialog || s.showSubtitleDelayOverlay || s.showPartyPanel
+            s.showSubtitleTimingDialog || s.showSubtitleDelayOverlay || s.showPartyPanel || s.infoPanel != null
         if (!s.isPlaying && s.pauseOverlayEnabled && s.error == null && !anyPanelOpen) {
             _uiState.update { it.copy(showPauseOverlay = true, showControls = false) }
         }
@@ -2163,6 +2164,7 @@ fun PlayerRuntimeController.onEvent(
         }
         is PlayerEvent.OnSourceStreamSelected -> {
             beginStreamFallbackSession(event.stream, _uiState.value.sourceFilteredStreams.ifEmpty { _uiState.value.sourceAllStreams })
+            sourcePickedByUser = true
             switchToSourceStream(event.stream)
         }
         PlayerEvent.OnDismissTransientOverlay -> {
@@ -2453,6 +2455,15 @@ fun PlayerRuntimeController.onEvent(
         PlayerEvent.OnDismissStreamInfo -> {
             _uiState.update { it.copy(showStreamInfoOverlay = false) }
         }
+        PlayerEvent.OnShowInfoPanel -> {
+            val panel = buildInfoPanelData()
+            _uiState.update { it.copy(infoPanel = panel, showControls = true, showMoreDialog = false) }
+            scheduleHideControls()
+        }
+        PlayerEvent.OnDismissInfoPanel -> {
+            _uiState.update { it.copy(infoPanel = null) }
+            if (_uiState.value.showControls) scheduleHideControls()
+        }
         PlayerEvent.OnTogglePlayerStatsHud -> {
             val currentState = _uiState.value
             if (currentState.playerStatsHudButtonAvailable) {
@@ -2463,6 +2474,25 @@ fun PlayerRuntimeController.onEvent(
             }
         }
     }
+}
+
+internal fun PlayerRuntimeController.buildInfoPanelData(): PlayerInfoPanelData {
+    val posters = infoPanelPosters(
+        pattern = customPosterPattern,
+        useCustom = infoPanelUsesCustomPoster,
+        contentId = contentId,
+        imdbId = metaImdbId,
+        contentType = contentType,
+        original = originalPoster,
+        opened = poster
+    )
+    return PlayerInfoPanelData(
+        stream = buildStreamInfoData(),
+        poster = posters.firstOrNull(),
+        posterFallback = posters.getOrNull(1),
+        sourceName = streamRepository.sourceLabel(currentAddonName, currentStreamUrl),
+        durationMs = playbackTimeline.value.duration
+    )
 }
 
 internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
@@ -2517,6 +2547,10 @@ internal fun PlayerRuntimeController.buildStreamInfoData(): StreamInfoData {
         fileSize = currentVideoSize,
         videoCodec = videoCodec,
         videoDolbyVisionInfo = videoDolbyVisionInfo,
+        videoHdr = shownHdrFormat(
+            dolbyVisionInfo = videoDolbyVisionInfo,
+            colorTransfer = activeVideoFormat?.colorInfo?.colorTransfer ?: currentVideoTrackColorTransfer
+        ),
         videoWidth = videoWidth,
         videoHeight = videoHeight,
         videoFrameRate = state.detectedFrameRate.takeIf { it > 0f },

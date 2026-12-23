@@ -44,7 +44,9 @@ fun rememberArtworkBackedFocusGlow(
     isFocused: Boolean,
     fallbackSeed: String,
     enabled: Boolean,
-    fallbackColor: Color = NuvioTheme.colors.FocusBackground
+    fallbackColor: Color = NuvioTheme.colors.FocusBackground,
+    elevation: androidx.compose.ui.unit.Dp = 28.dp,
+    strength: Float = 1f
 ): Glow {
     if (!enabled) return Glow.None
 
@@ -63,10 +65,10 @@ fun rememberArtworkBackedFocusGlow(
     }
 
     val glowColor = artworkColor ?: fallback
-    return remember(glowColor) {
+    return remember(glowColor, elevation, strength) {
         Glow(
-            elevationColor = glowColor,
-            elevation = 28.dp
+            elevationColor = glowColor.copy(alpha = glowColor.alpha * strength),
+            elevation = elevation
         )
     }
 }

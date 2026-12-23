@@ -198,6 +198,11 @@ internal fun LayoutHomeContentSection(
             onEvent(LayoutSettingsEvent.SetHomeImdbRatingsVisibility(visibility))
         }
     )
+    SettingsActionRow(
+        title = stringResource(R.string.layout_home_description),
+        subtitle = stringResource(R.string.layout_description_value, uiState.homeDescriptionLength.label()),
+        onClick = { onEvent(LayoutSettingsEvent.SetHomeDescriptionLength(uiState.homeDescriptionLength.next())) }
+    )
     // Grid only shows descriptions in the hero carousel, Classic also in expanded cards.
     if (
         uiState.selectedLayout == HomeLayout.MODERN ||

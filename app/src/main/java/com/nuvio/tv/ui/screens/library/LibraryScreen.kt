@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.library
 
+import androidx.compose.foundation.border
+import com.nuvio.tv.ui.components.glass.OverlayGlass
+import com.nuvio.tv.ui.components.glass.GlassShape
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -76,10 +79,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -106,6 +109,9 @@ import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.domain.model.localizedTitle
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.components.FocusedArtwork
+import com.nuvio.tv.ui.components.FocusedArtworkAccent
+import com.nuvio.tv.ui.components.ambientAccentGlow
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.localizedGenreLabel
@@ -311,6 +317,8 @@ fun LibraryScreen(
     }
 
     val lastKeyRepeatTime = remember { longArrayOf(0L) }
+    val focusedArtwork = remember { FocusedArtwork() }
+    FocusedArtworkAccent(focusedArtwork)
 
     val globalLandscape = com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
 
@@ -322,6 +330,7 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioTheme.colors.Background)
+            .ambientAccentGlow()
             .restoreGridFocus {
                 val key = lastFocusedPosterKey?.takeIf { it in visibleItemIndexByKey } ?: firstVisibleCardKey
                 key?.let { posterFocusRequesters[it] }
@@ -389,8 +398,11 @@ fun LibraryScreen(
                             enabled = !uiState.cloudLibrary.isRefreshing,
                             colors = ButtonDefaults.colors(
                                 containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                                focusedContentColor = NuvioTheme.colors.OnFocusFill
+                            ),
+                            scale = ButtonDefaults.scale(focusedScale = 1f)
                         ) {
                             Text(
                                 if (uiState.cloudLibrary.isRefreshing) {
@@ -506,6 +518,7 @@ fun LibraryScreen(
                     onFocused = {
                         lastFocusedPosterKey = focusKey
                         viewModel.prefetchMetaOnFocus(item.id, item.type)
+                        focusedArtwork.focus(item.id, item.poster, item.logo)
                     },
                     onClick = {
                         lastFocusedPosterKey = focusKey
@@ -531,6 +544,9 @@ fun LibraryScreen(
                     if (target == null || target == shelfKey to index) {
                         serverFocusTarget = null
                         serversViewModel.onItemFocused(shelfKey, index)
+                        serverShelves?.firstOrNull { it.key == shelfKey }?.row?.items?.getOrNull(index)?.let { item ->
+                            focusedArtwork.focus(item.id, item.poster, item.logo)
+                        }
                     }
                 },
                 isWatched = { item ->
@@ -962,8 +978,11 @@ private fun CloudLibrarySearchRow(
                 },
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(stringResource(R.string.cloud_library_search_clear))
             }
@@ -1433,23 +1452,22 @@ private fun LibraryDropdownPicker(
             modifier = Modifier
                 .width(with(LocalDensity.current) { anchorSize.width.toDp() })
                 .heightIn(max = 320.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            shape = GlassShape,
+            containerColor = OverlayGlass,
             tonalElevation = NuvioTheme.spacing.none,
             shadowElevation = NuvioTheme.spacing.sm,
-            border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.10f))
         ) {
             options.forEach { option ->
                 val isSelected = option.value == selectedValue
                 val isOptionFocused = option.value == focusedOptionValue
                 val itemTextColor = when {
-                    isOptionFocused -> NuvioTheme.colors.OnSecondary
                     isSelected -> NuvioTheme.colors.TextPrimary
                     else -> NuvioTheme.colors.TextPrimary
                 }
                 val itemBackgroundColor = when {
-                    isOptionFocused -> NuvioTheme.colors.Secondary
                     isSelected -> NuvioTheme.colors.FocusBackground
+                    isOptionFocused -> NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
                     else -> Color.Transparent
                 }
 
@@ -1467,7 +1485,12 @@ private fun LibraryDropdownPicker(
                         .padding(horizontal = 6.dp, vertical = NuvioTheme.spacing.xxs)
                         .background(
                             color = itemBackgroundColor,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = GlassShape
+                        )
+                        .border(
+                            1.5.dp,
+                            if (isOptionFocused) NuvioTheme.colors.Secondary else Color.Transparent,
+                            GlassShape
                         )
                         .semantics {
                             // The current option is only distinguished by a background tint,
@@ -1526,8 +1549,11 @@ private fun LibraryActionsRow(
                 enabled = !pending && !isSyncing,
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(stringResource(R.string.library_manage_lists))
             }
@@ -1537,8 +1563,11 @@ private fun LibraryActionsRow(
             enabled = !pending && !isSyncing,
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                focusedContentColor = NuvioTheme.colors.OnFocusFill
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1f)
         ) {
             Text(if (isSyncing) stringResource(R.string.library_syncing_btn) else stringResource(R.string.library_sync_btn))
         }

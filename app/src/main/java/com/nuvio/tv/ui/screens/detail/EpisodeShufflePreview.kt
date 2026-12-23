@@ -143,7 +143,7 @@ internal fun EpisodeShufflePreview(
                     val episodeName = episode.title.localizeEpisodeTitle(LocalContext.current)
                     Text(episodeName,
                         modifier = Modifier.align(episodeName.contentTextDirection().toAbsoluteAlignment()),
-                        style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge)
+                        style = (if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge)
                             .copy(textDirection = episodeName.contentTextDirection()),
                         color = NuvioTheme.colors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     episode.overview?.takeIf { it.isNotBlank() }?.let {
@@ -219,7 +219,7 @@ private fun ShuffleEpisodeArtwork(episode: Video, isWatched: Boolean, hidden: Bo
     }
     Box(
         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(16.dp)).background(NuvioTheme.colors.BackgroundCard),
+            .clip(RoundedCornerShape(12.dp)).background(NuvioTheme.colors.BackgroundCard),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -234,7 +234,7 @@ private fun ShuffleEpisodeArtwork(episode: Video, isWatched: Boolean, hidden: Bo
             stringResource(if (isWatched) R.string.library_filter_watched else R.string.library_watched_filter_unwatched),
             style = MaterialTheme.typography.labelMedium, color = Color.White,
             modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)
-                .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
                 .padding(horizontal = 10.dp, vertical = 5.dp)
         )
     }

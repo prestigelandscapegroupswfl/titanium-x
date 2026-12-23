@@ -109,6 +109,8 @@ object ThemeColors {
             AppTheme.AMBER -> Amber
             AppTheme.ROSE -> Rose
             AppTheme.WHITE -> White
+            // Until a title has given a colour: neutral, so nothing flashes a theme colour first.
+            AppTheme.ACCENT -> White
         }
     }
 }

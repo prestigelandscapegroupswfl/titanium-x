@@ -3,7 +3,10 @@ package com.nuvio.tv.ui.screens.player
 import android.util.Log
 import com.nuvio.tv.R
 import com.nuvio.tv.core.debrid.DirectDebridPlayableResult
+import com.nuvio.tv.core.player.FailedSources
+import com.nuvio.tv.core.player.SourceTraces
 import com.nuvio.tv.core.player.StreamAutoPlaySelector
+import com.nuvio.tv.core.usenet.UsenetSidecar
 import com.nuvio.tv.data.local.PlayerSettings
 import com.nuvio.tv.domain.model.Stream
 import kotlinx.coroutines.delay
@@ -77,6 +80,7 @@ internal fun PlayerRuntimeController.showErrorUnlessSourceFallback(errorMessage:
  */
 internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMessage: String): Boolean {
     if (sourceFallbackJob?.isActive == true) return true
+    rememberFailedSource()
     if (!streamAutoPlayFallbackActive || autoSwitchInternalPlayerOnErrorEnabled) return false
     if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return false
     val failedUrl = currentStreamUrl
@@ -111,7 +115,9 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
                 installedAddonNames = installedAddonNames,
                 triedKeys = sourceFallbackTriedKeys,
                 failedAddonName = failedAddonName,
-                failedInfoHash = failedInfoHash
+                failedInfoHash = failedInfoHash,
+                isEpisode = episode != null,
+                runtimeMinutes = playingRuntimeMinutes()
             )
             if (next == null) {
                 val searchDone = !sources.isLoadingSourceStreams &&
@@ -135,6 +141,8 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
                 PlayerRuntimeController.TAG,
                 "Source failed to start, falling back to ${playable.name ?: playable.addonName} from ${playable.addonName}"
             )
+            sourcePickedByUser = false
+            sourceFromLastUse = false
             switchToSourceStream(playable)
             autoSelectedSourceUrl = currentStreamUrl
             sourceFallbackTriedKeys += "url:$currentStreamUrl"
@@ -155,6 +163,29 @@ internal fun PlayerRuntimeController.tryFallbackToNextSourceAfterError(errorMess
     return true
 }
 
+/** Keeps the recommended pick away from a source that gave no picture; [recordPlayedRelease] undoes it. */
+private fun PlayerRuntimeController.rememberFailedSource() {
+    if (hasRenderedFirstFrame && !tunneledFirstFrameAssumed) return
+    if (isInBackground || currentStreamUrl.isBlank() || UsenetSidecar.isSessionUrl(currentStreamUrl)) return
+    if (FailedSources.isOnline(context)) FailedSources.record(playingSourceTraces())
+}
+
+internal fun PlayerRuntimeController.playingSourceTraces(): SourceTraces {
+    val state = _uiState.value
+    return SourceTraces(
+        addonName = currentAddonName,
+        name = state.currentStreamName ?: currentAddonName,
+        infoHash = state.currentStreamInfoHash,
+        filename = currentFilename,
+        url = currentStreamUrl,
+        description = currentStreamDescription
+    )
+}
+
+/** The length of what is playing; null while the player does not know it. */
+internal fun PlayerRuntimeController.playingRuntimeMinutes(): Int? =
+    (playbackTimeline.value.duration / 60_000L).toInt().takeIf { it > 0 }
+
 /**
  * The best stream auto source selection would pick from [streams], leaving out the sources
  * already tried and other copies of the torrent that failed.
@@ -165,7 +196,9 @@ internal fun nextSourceFallbackCandidate(
     installedAddonNames: Set<String>,
     triedKeys: Set<String>,
     failedAddonName: String?,
-    failedInfoHash: String?
+    failedInfoHash: String?,
+    isEpisode: Boolean = false,
+    runtimeMinutes: Int? = null
 ): Stream? {
     val untried = streams.filterNot { stream ->
         stream.sourceFallbackKey() in triedKeys ||
@@ -179,7 +212,9 @@ internal fun nextSourceFallbackCandidate(
         source = settings.streamAutoPlaySource,
         installedAddonNames = installedAddonNames,
         selectedAddons = settings.streamAutoPlaySelectedAddons,
-        selectedPlugins = settings.streamAutoPlaySelectedPlugins
+        selectedPlugins = settings.streamAutoPlaySelectedPlugins,
+        isEpisode = isEpisode,
+        runtimeMinutes = runtimeMinutes
     )
 }
 

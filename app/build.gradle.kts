@@ -141,6 +141,9 @@ android {
         targetSdk = 36
         versionCode = 1088
         versionName = "1.2.0-beta.9"
+        // Canlı TV (NuvioPlusIPTV'den): hızlı "baştan izle" başlangıcı; -PfastTsRewind=false kapatır.
+        buildConfigField("boolean", "FAST_TS_REWIND",
+            (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -153,7 +156,6 @@ android {
         buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_CLIENT_ID")))
         buildConfigField("String", "SIMKL_APP_NAME", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_APP_NAME", "nuvio")))
         buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "MDBLIST_CLIENT_ID")))
-        buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
         buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
         buildConfigField("String", "DEVICE_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("DEVICE_LOGIN_WEB_BASE_URL", "https://nuvio.tv/link")}\"")
         buildConfigField("boolean", "DOVI_NATIVE_ENABLED", enableDoviNative.toString())
@@ -180,8 +182,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"NuvioMedia\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioTV\"")
+        buildConfigField("String", "GITHUB_OWNER", "\"se7enfloor\"")
+        buildConfigField("String", "GITHUB_REPO", "\"NuvioAlpha\"")
     }
 
     flavorDimensions += "distribution"
@@ -302,9 +304,16 @@ android {
         }
     }
 
+    // NuvioTV fork: test derlemesi için tek mimari. `-PtestAbi=armeabi-v7a` verilince bölme kapanır, yalnızca o
+    // mimarinin yerel kodu derlenir ve tek APK çıkar (app-full-release.apk); universal yok. Verilmezse eskisi gibi.
+    val testAbi = (project.findProperty("testAbi") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+    if (testAbi != null) {
+        defaultConfig { ndk { abiFilters += testAbi.split(",").map { it.trim() } } }
+    }
+
     splits {
         abi {
-            isEnable = !buildingAppBundle
+            isEnable = !buildingAppBundle && testAbi == null
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isUniversalApk = true
@@ -371,7 +380,28 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (isPlaystore) "com.nuvio.appdebug" else "com.nuviodebug.com")
+        val isFull = variant.productFlavors.any { it.second == "full" }
+        if (isFull) {
+            // NuvioTV fork (kullanıcı kararı): hızlı test için debug derlemesi Alpha'nın üstüne kurulur, veriler kalır.
+            // Aynı anahtarla imzalı; versionCode release ile aynı düzende (-PalphaBuild), yoksa install -r eski sürüm diye reddeder.
+            // R8 yok: işlev denemesi içindir, hız ölçümü ve günlük kullanım için release kurulmalı.
+            variant.applicationId.set("com.nuvio.tv.alpha")
+            val alphaBuild = (project.findProperty("alphaBuild") as String?)?.toIntOrNull() ?: 2
+            variant.outputs.forEach { output ->
+                output.versionCode.set((android.defaultConfig.versionCode ?: 1) * 100 + alphaBuild)
+            }
+        } else {
+            variant.applicationId.set(if (isPlaystore) "com.nuvio.appdebug" else "com.nuviodebug.com")
+        }
+    }
+    // "Nuvio Alpha": the fork's release installs next to the official app.
+    onVariants(selector().withBuildType("release").withFlavor("distribution" to "full")) { variant ->
+        variant.applicationId.set("com.nuvio.tv.alpha")
+        // Own version code so launchers refresh artwork and every Alpha build updates the last one.
+        val alphaBuild = (project.findProperty("alphaBuild") as String?)?.toIntOrNull() ?: 2
+        variant.outputs.forEach { output ->
+            output.versionCode.set((android.defaultConfig.versionCode ?: 1) * 100 + alphaBuild)
+        }
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
@@ -645,6 +675,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("io.mockk:mockk:1.13.12")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
+    // Android's own org.json only has stubs in unit tests.
+    testImplementation("org.json:json:20250517")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

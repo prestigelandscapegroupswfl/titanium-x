@@ -1,5 +1,13 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.Icons
+import com.nuvio.tv.ui.components.glass.GlassMenuRow
 import com.nuvio.tv.ui.screens.home.continueWatchingItemKey
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -9,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +73,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.tv.material3.Border
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
@@ -492,6 +502,29 @@ fun ContinueWatchingCard(
             null
         }
     }
+    // "S2 · E4 • 6 episodes left": how much of the series is still ahead, the current one included.
+    val episodeIndex by com.nuvio.tv.ui.screens.home.CwEpisodeIndex.state.collectAsState()
+    val cwContentId = progress?.contentId ?: nextUp?.contentId
+    val episodesLeft = remember(episodeIndex, cwContentId, progress, nextUp) {
+        cwContentId?.let {
+            com.nuvio.tv.ui.screens.home.CwEpisodeIndex.episodesLeft(
+                episodeIndex, it, progress?.season ?: nextUp?.season, progress?.episode ?: nextUp?.episode
+            )
+        }
+    }
+    val episodesLeftText = when {
+        episodesLeft == null -> null
+        episodesLeft == 1 -> stringResource(R.string.cw_episode_left_one)
+        else -> stringResource(R.string.cw_episodes_left, episodesLeft)
+    }
+    val episodeLine = remember(episodeStr, episodesLeftText) {
+        if (episodeStr != null && episodesLeftText != null) "$episodeStr  •  $episodesLeftText" else episodeStr
+    }
+    // The title's logo (the hand-picked one first) replaces its name on the landscape card.
+    val cwLogoUrl = remember(cwContentId, progress, nextUp) {
+        cwContentId?.let { com.nuvio.tv.core.artwork.ArtworkChoices.forId(it)?.logo }
+            ?: progress?.logo ?: nextUp?.logo
+    }
     val strUpcoming = stringResource(R.string.cw_upcoming)
     val strNextUp = stringResource(R.string.cw_next_up)
     val strNextUpShort = stringResource(R.string.cw_next_up_short)
@@ -619,7 +652,7 @@ fun ContinueWatchingCard(
     val imageRequest = remember(effectiveImageModel, requestWidthPx, requestHeightPx, shouldBlur) {
         val builder = ImageRequest.Builder(context)
             .data(effectiveImageModel)
-            .crossfade(true)
+            .crossfade(!UiEffects.lightMode.value)
             .memoryCacheKey(
                 continueWatchingImageCacheKey(
                     effectiveImageModel, requestWidthPx, requestHeightPx, shouldBlur
@@ -700,7 +733,7 @@ fun ContinueWatchingCard(
             Border.None
         } else {
             Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                border = com.nuvio.tv.ui.theme.accentFocusBorder(NuvioTheme.spacing.xxs, isFocused),
                 shape = cwCardShape
             )
         }
@@ -718,7 +751,7 @@ fun ContinueWatchingCard(
                 titleText = titleText,
                 titleStyle = titleStyle,
                 titleMarqueeActive = titleMarqueeActive,
-                episodeStr = episodeStr,
+                episodeStr = episodeLine,
                 episodeTitle = episodeTitle,
                 badgeText = badgeText,
                 badgeBackground = badgeBackground,
@@ -744,7 +777,8 @@ fun ContinueWatchingCard(
                 Modifier.nuvioCardDepth(
                     shape = cwCardShape,
                     surface = CardDepthSurface.CONTINUE_WATCHING,
-                    style = cardDepthStyle
+                    style = cardDepthStyle,
+                    focused = isFocused
                 )
             }
         ) {
@@ -753,22 +787,24 @@ fun ContinueWatchingCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(imageHeight)
+                    // Clip first: the focus light and veil stay inside the rounded corners.
+                    .clip(cwClipShape)
                     .then(
                         if (textBelowArtwork) {
                             Modifier.nuvioCardDepth(
                                 shape = cwClipShape,
                                 surface = CardDepthSurface.CONTINUE_WATCHING,
-                                style = cardDepthStyle
+                                style = cardDepthStyle,
+                                focused = isFocused
                             )
                         } else {
                             Modifier
                         }
                     )
-                    .clip(cwClipShape)
                     .then(
                         if (textBelowArtwork && isFocused) {
                             Modifier.border(
-                                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                                border = com.nuvio.tv.ui.theme.accentFocusBorder(NuvioTheme.spacing.xxs, true),
                                 shape = cwClipShape
                             )
                         } else {
@@ -838,11 +874,37 @@ fun ContinueWatchingCard(
                             .padding(NuvioTheme.spacing.md)
                     ) {
                         ContinueWatchingCardText(
-                            episodeStr = episodeStr,
+                            episodeStr = null,
+                            logoUrl = cwLogoUrl,
                             titleText = titleText,
                             titleStyle = titleStyle,
                             titleMarqueeActive = titleMarqueeActive,
                             episodeTitle = episodeTitle
+                        )
+                    }
+                }
+
+                if (!textBelowArtwork) {
+                    // Episodes still ahead in the series, a short count beside the time-left badge.
+                    if (episodesLeft != null && !item.shufflePlayback) {
+                        CwCornerBadge(
+                            text = if (episodesLeft == 1) {
+                                stringResource(R.string.cw_episode_left_one)
+                            } else {
+                                stringResource(R.string.cw_episodes_count, episodesLeft)
+                            },
+                            background = bgColor.copy(alpha = 0.8f),
+                            modifier = Modifier.align(Alignment.TopStart)
+                        )
+                    }
+                    // Season and episode in the bottom-right corner, clear of the title block.
+                    if (episodeStr != null) {
+                        CwCornerBadge(
+                            text = episodeStr,
+                            background = bgColor.copy(alpha = 0.8f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(bottom = NuvioTheme.spacing.sm)
                         )
                     }
                 }
@@ -1115,10 +1177,33 @@ private fun WideCardContent(
     }
 }
 
+// Small pill in a card corner, styled like the time-left badge.
+@Composable
+private fun CwCornerBadge(
+    text: String,
+    background: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .padding(NuvioTheme.spacing.sm)
+            .clip(BadgeShape)
+            .background(background)
+            .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = NuvioTheme.colors.TextPrimary
+        )
+    }
+}
+
 // Title block drawn on top of the artwork by the landscape card.
 @Composable
 private fun ContinueWatchingCardText(
     episodeStr: String?,
+    logoUrl: String?,
     titleText: String,
     titleStyle: TextStyle,
     titleMarqueeActive: Boolean,
@@ -1132,13 +1217,28 @@ private fun ContinueWatchingCardText(
         )
     }
 
-    FocusMarqueeText(
-        text = titleText,
-        focused = titleMarqueeActive,
-        modifier = Modifier.fillMaxWidth(),
-        style = titleStyle.copy(textDirection = titleText.contentTextDirection()),
-        color = NuvioTheme.colors.TextPrimary
-    )
+    var logoFailed by remember(logoUrl) { mutableStateOf(false) }
+    if (!logoUrl.isNullOrBlank() && !logoFailed) {
+        AsyncImage(
+            model = logoUrl,
+            contentDescription = titleText,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+            onError = { logoFailed = true },
+            modifier = Modifier
+                .padding(vertical = 3.dp)
+                .height(24.dp)
+                .widthIn(max = 140.dp)
+        )
+    } else {
+        FocusMarqueeText(
+            text = titleText,
+            focused = titleMarqueeActive,
+            modifier = Modifier.fillMaxWidth(),
+            style = titleStyle.copy(textDirection = titleText.contentTextDirection()),
+            color = NuvioTheme.colors.TextPrimary
+        )
+    }
 
     episodeTitle?.let { title ->
         Text(
@@ -1162,7 +1262,9 @@ fun ContinueWatchingOptionsDialog(
     onStartFromBeginning: () -> Unit = {},
     showPlayManually: Boolean = false,
     onPlayManually: () -> Unit = {},
-    onMarkWatched: () -> Unit = {}
+    onMarkWatched: () -> Unit = {},
+    /** When set, the dialog also offers the small / medium / large size of that row. */
+    sizeRowKey: String? = null
 ) {
     val isPlayEnabled = LocalPlaybackAvailability.current.canStream(item)
     val title = when (item) {
@@ -1176,72 +1278,25 @@ fun ContinueWatchingOptionsDialog(
         detailsFocusRequester.requestFocus()
     }
 
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = title,
-        subtitle = stringResource(R.string.cw_dialog_subtitle)
-    ) {
-        Button(
+    NuvioDialog(onDismiss = onDismiss, title = title, menu = true) {
+        GlassMenuRow(
+            label = stringResource(R.string.cw_action_go_to_details),
+            icon = Icons.Default.Info,
             onClick = onDetails,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(detailsFocusRequester),
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
-        ) {
-            Text(stringResource(R.string.cw_action_go_to_details))
-        }
-
+            modifier = Modifier.focusRequester(detailsFocusRequester)
+        )
         if (showPlayManually && isPlayEnabled) {
-            Button(
-                onClick = onPlayManually,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.play_manually))
-            }
+            GlassMenuRow(stringResource(R.string.play_manually), Icons.Default.PlayArrow, onPlayManually)
         }
-
         if (item is ContinueWatchingItem.InProgress && isPlayEnabled) {
-            Button(
-                onClick = onStartFromBeginning,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.cw_action_start_from_beginning))
-            }
+            GlassMenuRow(stringResource(R.string.cw_action_start_from_beginning), Icons.Default.Replay, onStartFromBeginning)
         }
-
         if (item.canMarkWatched()) {
-            Button(
-                onClick = onMarkWatched,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.hero_mark_watched))
-            }
+            GlassMenuRow(stringResource(R.string.hero_mark_watched), Icons.Default.Visibility, onMarkWatched)
         }
-
-        Button(
-            onClick = onRemove,
-            colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.cw_action_remove))
+        GlassMenuRow(stringResource(R.string.cw_action_remove), Icons.Default.Delete, onRemove)
+        if (sizeRowKey != null) {
+            RowSizeSelector(rowKey = sizeRowKey)
         }
     }
 }

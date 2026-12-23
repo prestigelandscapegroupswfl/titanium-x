@@ -303,7 +303,8 @@ private fun FolderCard(
                 .nuvioCardDepth(
                     shape = shape,
                     surface = CardDepthSurface.POSTERS,
-                    style = cardDepthStyle
+                    style = cardDepthStyle,
+                    focused = isFocused
                 )
         ) {
             if (coverRequest != null) {

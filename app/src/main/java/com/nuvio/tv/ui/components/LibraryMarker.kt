@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,17 +33,19 @@ fun LibraryMarker(
     size: Dp = 21.dp,
     iconSize: Dp = 14.dp
 ) {
-    val palette = NuvioTheme.palette
+    // Accent from the poster in focus; the circle reads it while drawing, so an accent
+    // change only redraws the badge.
+    val colors = NuvioTheme.colors
     val iconPadding = ((size - iconSize) / 2f).coerceAtLeast(0.dp)
 
     Icon(
         imageVector = Icons.Default.Bookmark,
-        tint = palette.onSecondary,
+        tint = colors.OnSecondary,
         contentDescription = stringResource(R.string.cd_in_library),
         modifier = modifier
             .size(size)
             .shadow(10.dp, shape = CircleShape, spotColor = Color.Transparent)
-            .background(palette.accentBrush(), CircleShape)
+            .drawBehind { drawCircle(brush = colors.accentBrush()) }
             .padding(iconPadding)
     )
 }

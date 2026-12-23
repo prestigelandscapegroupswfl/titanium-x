@@ -272,6 +272,17 @@ internal fun PlayerRuntimeController.filterToVisibleAddonSubtitles(
     }
 }
 
+internal fun PlayerRuntimeController.observeCustomPosterSource() {
+    scope.launch {
+        layoutPreferenceDataStore.customPosterUrlPattern.collectLatest { customPosterPattern = it }
+    }
+    scope.launch {
+        layoutPreferenceDataStore.customPosterEnabledScreens.collectLatest { screens ->
+            infoPanelUsesCustomPoster = com.nuvio.tv.core.poster.CustomPosterScreen.PLAYER_INFO_PANEL in screens
+        }
+    }
+}
+
 internal fun PlayerRuntimeController.observeBlurUnwatchedEpisodes() {
     scope.launch {
         layoutPreferenceDataStore.blurUnwatchedEpisodes.collectLatest { enabled ->
@@ -364,6 +375,8 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
                     },
                     pauseOverlayEnabled = settings.pauseOverlayEnabled,
                     osdClockEnabled = settings.osdClockEnabled,
+                    infoPanelStyle = settings.infoPanelStyle,
+                    hiddenPlayerButtons = settings.hiddenPlayerButtons,
                     chaptersEnabled = settings.exoChaptersEnabled,
                     showChapterTitle = settings.chapterTitleEnabled,
                     // Turning chapters off hides them at once; skip intro keeps its own copy.
@@ -485,12 +498,14 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             val subtitlePreferenceChanged =
                 lastSubtitlePreferredLanguage != settings.subtitleStyle.preferredLanguage ||
                     lastSubtitleSecondaryLanguage != settings.subtitleStyle.secondaryPreferredLanguage ||
-                    lastUseForcedSubtitles != settings.subtitleStyle.useForcedSubtitles
+                    lastUseForcedSubtitles != settings.subtitleStyle.useForcedSubtitles ||
+                    lastStartWithoutWhenAudioMatches != settings.subtitleStyle.startWithoutWhenAudioMatches
             if (subtitlePreferenceChanged) {
                 if (!subtitleDisabledByPersistedPreference && !subtitleAddonRestoredByPersistedPreference) autoSubtitleSelected = false
                 lastSubtitlePreferredLanguage = settings.subtitleStyle.preferredLanguage
                 lastSubtitleSecondaryLanguage = settings.subtitleStyle.secondaryPreferredLanguage
                 lastUseForcedSubtitles = settings.subtitleStyle.useForcedSubtitles
+                lastStartWithoutWhenAudioMatches = settings.subtitleStyle.startWithoutWhenAudioMatches
                 tryAutoSelectPreferredSubtitleFromAvailableTracks()
             }
 

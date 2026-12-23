@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import androidx.compose.runtime.collectAsState
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.content.Context
@@ -67,7 +68,8 @@ internal fun ClassicFocusGradientBackdrop(
     val context = LocalContext.current
     val fallbackColor = NuvioTheme.colors.FocusBackground
     val colorCache = remember(fallbackColor) { classicFocusGradientColorCache() }
-    val overlayDuration = NuvioTheme.motion.durations.overlay
+    val lightMode by com.nuvio.tv.ui.theme.UiEffects.lightMode.collectAsState()
+    val overlayDuration = if (lightMode) 0 else NuvioTheme.motion.durations.overlay
 
     // Two-slot crossfade: slot 0 and slot 1 alternate as "incoming" layer.
     var slotColors by remember { mutableStateOf(Color.Transparent to Color.Transparent) }

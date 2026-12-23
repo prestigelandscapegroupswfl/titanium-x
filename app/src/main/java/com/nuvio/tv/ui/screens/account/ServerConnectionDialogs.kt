@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.OverlayGlass
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -46,7 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -113,11 +115,11 @@ internal fun ServerOptionsMenuHost(
             onDismissRequest = { expanded = false },
             offset = DpOffset(x = 0.dp, y = 12.dp),
             modifier = Modifier.width(320.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            shape = GlassShape,
+            containerColor = OverlayGlass,
             tonalElevation = 0.dp,
             shadowElevation = NuvioTheme.spacing.sm,
-            border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.10f))
         ) {
             if (uiState.activeServer.isCustom) {
                 ServerMenuItem(
@@ -183,20 +185,20 @@ private fun ServerMenuItem(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val itemColor = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary
+    val itemColor = NuvioTheme.colors.TextPrimary
 
     DropdownMenuItem(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = NuvioTheme.spacing.xxs)
             .background(
-                color = if (isFocused) NuvioTheme.colors.Secondary else Color.Transparent,
-                shape = RoundedCornerShape(10.dp)
+                color = if (isFocused) NuvioTheme.colors.Secondary.copy(alpha = 0.16f) else Color.Transparent,
+                shape = GlassShape
             )
             .border(
-                width = if (isFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
-                color = if (isFocused) NuvioTheme.colors.FocusRing else Color.Transparent,
-                shape = RoundedCornerShape(10.dp)
+                width = 1.5.dp,
+                color = if (isFocused) NuvioTheme.colors.Secondary else Color.Transparent,
+                shape = GlassShape
             )
             .onFocusChanged { state -> isFocused = state.isFocused || state.hasFocus },
         text = {
@@ -275,8 +277,11 @@ private fun ServerConnectionDialog(
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(stringResource(R.string.action_cancel))
             }
@@ -286,8 +291,11 @@ private fun ServerConnectionDialog(
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(
                     if (uiState.isDiscovering) {
@@ -354,8 +362,11 @@ private fun ServerTrustConfirmationDialog(
                     .focusRequester(cancelFocusRequester),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(stringResource(R.string.action_cancel))
             }
@@ -365,8 +376,11 @@ private fun ServerTrustConfirmationDialog(
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(
                     if (isSwitching) {
@@ -453,8 +467,11 @@ private fun OfficialServerConfirmationDialog(
                     .focusRequester(cancelFocusRequester),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(stringResource(R.string.action_cancel))
             }
@@ -464,8 +481,11 @@ private fun OfficialServerConfirmationDialog(
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(
                     if (isSwitching) {

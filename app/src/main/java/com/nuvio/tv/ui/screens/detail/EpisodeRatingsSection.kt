@@ -194,7 +194,7 @@ fun EpisodeRatingsSection(
                                     role = Role.Tab
                                     selected = isSelected
                                 },
-                            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
+                            shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp)),
                             colors = CardDefaults.colors(
                                 containerColor = if (isSelected) {
                                     NuvioTheme.colors.FocusBackground
@@ -206,7 +206,7 @@ fun EpisodeRatingsSection(
                             border = CardDefaults.border(
                                 focusedBorder = Border(
                                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                    shape = RoundedCornerShape(14.dp)
+                                    shape = RoundedCornerShape(12.dp)
                                 )
                             ),
                             scale = CardDefaults.scale(focusedScale = 1f)
@@ -223,7 +223,7 @@ fun EpisodeRatingsSection(
 
                 Text(
                     text = stringResource(R.string.ratings_season_summary, selectedSeason, episodesForSeason.size),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = NuvioTheme.colors.TextTertiary,
                     modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xxs)
                 )
@@ -262,7 +262,7 @@ fun EpisodeRatingsSection(
                                 // empty onClick stays; clearAndSetSemantics replaces the chip's two
                                 // Texts with one name that carries both the episode and its rating.)
                                 .clearAndSetSemantics { contentDescription = ratingDescription },
-                            shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
+                            shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp)),
                             colors = CardDefaults.colors(
                                 containerColor = episodeRating.chipColor,
                                 focusedContainerColor = episodeRating.chipColor
@@ -270,7 +270,7 @@ fun EpisodeRatingsSection(
                             border = CardDefaults.border(
                                 focusedBorder = Border(
                                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                                    shape = RoundedCornerShape(14.dp)
+                                    shape = RoundedCornerShape(12.dp)
                                 )
                             ),
                             scale = CardDefaults.scale(focusedScale = 1.03f)
@@ -284,7 +284,7 @@ fun EpisodeRatingsSection(
                             ) {
                                 Text(
                                     text = stringResource(R.string.ratings_episode_label, episodeRating.episodeNumber),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = episodeRating.chipTextColor
                                 )
                                 Text(

@@ -8,6 +8,10 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface TmdbApi {
+
+    /** Only checks that TMDB accepts [apiKey]. */
+    @GET("configuration")
+    suspend fun checkApiKey(@Query("api_key") apiKey: String): Response<okhttp3.ResponseBody>
     
     @GET("find/{external_id}")
     suspend fun findByExternalId(
@@ -55,6 +59,12 @@ interface TmdbApi {
         @Query("api_key") apiKey: String,
         @Query("language") language: String? = null
     ): Response<TmdbDetailsResponse>
+
+    @GET("movie/{movie_id}/watch/providers")
+    suspend fun getMovieWatchProviders(
+        @Path("movie_id") movieId: Int,
+        @Query("api_key") apiKey: String
+    ): Response<TmdbWatchProvidersResponse>
 
     @GET("movie/{movie_id}/credits")
     suspend fun getMovieCredits(
@@ -438,6 +448,24 @@ data class TmdbCompany(
 )
 
 @JsonClass(generateAdapter = true)
+data class TmdbWatchProvidersResponse(
+    @Json(name = "results") val results: Map<String, TmdbWatchProviderRegion>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbWatchProviderRegion(
+    @Json(name = "flatrate") val flatrate: List<TmdbWatchProvider>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbWatchProvider(
+    @Json(name = "provider_id") val providerId: Int? = null,
+    @Json(name = "provider_name") val providerName: String? = null,
+    @Json(name = "logo_path") val logoPath: String? = null,
+    @Json(name = "display_priority") val displayPriority: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class TmdbNetwork(
     @Json(name = "id") val id: Int? = null,
     @Json(name = "name") val name: String? = null,
@@ -527,7 +555,12 @@ data class TmdbMovieReleaseDateCountry(
 
 @JsonClass(generateAdapter = true)
 data class TmdbMovieReleaseDateItem(
-    @Json(name = "certification") val certification: String? = null
+    @Json(name = "certification") val certification: String? = null,
+    /** 1 premiere, 2 limited cinema, 3 cinema, 4 digital, 5 physical, 6 TV. */
+    @Json(name = "type") val type: Int? = null,
+    @Json(name = "release_date") val releaseDate: String? = null,
+    /** Free text; for a digital release often the platform. */
+    @Json(name = "note") val note: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -545,7 +578,10 @@ data class TmdbTvContentRatingItem(
 data class TmdbImage(
     @Json(name = "file_path") val filePath: String? = null,
     @Json(name = "iso_639_1") val iso6391: String? = null,
-    @Json(name = "iso_3166_1") val iso31661: String? = null
+    @Json(name = "iso_3166_1") val iso31661: String? = null,
+    @Json(name = "vote_average") val voteAverage: Double? = null,
+    @Json(name = "vote_count") val voteCount: Int? = null,
+    @Json(name = "width") val width: Int? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -569,7 +605,8 @@ data class TmdbEpisode(
     @Json(name = "still_path") val stillPath: String? = null,
     @Json(name = "air_date") val airDate: String? = null,
     @Json(name = "runtime") val runtime: Int? = null,
-    @Json(name = "id") val id: Long? = null
+    @Json(name = "id") val id: Long? = null,
+    @Json(name = "vote_average") val voteAverage: Double? = null
 )
 
 @JsonClass(generateAdapter = true)

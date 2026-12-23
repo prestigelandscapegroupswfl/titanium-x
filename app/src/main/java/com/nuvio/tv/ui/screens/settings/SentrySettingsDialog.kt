@@ -14,7 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -89,8 +89,11 @@ internal fun SentrySettingsDialog(
                     .focusRequester(cancelFocusRequester),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(
                     text = stringResource(
@@ -112,8 +115,11 @@ internal fun SentrySettingsDialog(
                     .focusRequester(confirmFocusRequester),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(
                     text = stringResource(

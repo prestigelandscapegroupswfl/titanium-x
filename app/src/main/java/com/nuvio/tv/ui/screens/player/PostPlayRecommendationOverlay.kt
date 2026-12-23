@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.annotation.RawRes
@@ -535,7 +536,7 @@ private fun PostPlayRecommendationSummary(
                 val logoRequest = remember(context, displayedRecommendation.logo) {
                     ImageRequest.Builder(context)
                         .data(displayedRecommendation.logo)
-                        .crossfade(true)
+                        .crossfade(!UiEffects.lightMode.value)
                         .build()
                 }
                 AsyncImage(
@@ -670,7 +671,7 @@ private fun StandardRatingsRow(
                 textColor = NuvioTheme.extendedColors.textSecondary
             )
             Text(
-                text = String.format(Locale.US, "%.1f", rating),
+                text = String.format("%.1f", rating),
                 style = MaterialTheme.typography.labelLarge,
                 color = NuvioTheme.extendedColors.textSecondary
             )

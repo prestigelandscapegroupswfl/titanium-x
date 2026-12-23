@@ -2619,6 +2619,7 @@ private suspend fun HomeViewModel.resolveMetaForProgress(
             val cached = metaCache[cacheKey]
             if (cached != null) {
                 debug?.recordMetaCacheHit(progress)
+                CwEpisodeIndex.put(progress.contentId, cached)
                 return cached
             }
             val negativeCachedAt = cwMetaNegativeCacheTimestamps[cacheKey]
@@ -2733,6 +2734,7 @@ private suspend fun HomeViewModel.resolveMetaForProgress(
             cwMetaNegativeCacheTimestamps.remove(cacheKey)
         }
     }
+    if (resolved != null) CwEpisodeIndex.put(progress.contentId, resolved)
     shuffleHomeRefresh.update { it.copy(metadata = it.metadata + 1) }
     return resolved
 }

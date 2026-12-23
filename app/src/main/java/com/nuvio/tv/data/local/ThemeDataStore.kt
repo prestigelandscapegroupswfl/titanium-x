@@ -31,6 +31,8 @@ class ThemeDataStore @Inject constructor(
     private val themeKey = stringPreferencesKey("selected_theme")
     private val customThemeColorsKey = stringPreferencesKey("custom_theme_colors")
     private val fontKey = stringPreferencesKey("selected_font")
+    /** Font imported from a phone (shared with subtitle fonts); overrides [fontKey] when set. */
+    private val customFontKey = stringPreferencesKey("custom_app_font_id")
     private val amoledModeKey = booleanPreferencesKey("amoled_mode")
     private val amoledSurfacesModeKey = booleanPreferencesKey("amoled_surfaces_mode")
     private val settingsUiStyleKey = stringPreferencesKey("settings_ui_style")
@@ -52,6 +54,16 @@ class ThemeDataStore @Inject constructor(
             } catch (e: IllegalArgumentException) {
                 AppFont.INTER
             }
+        }
+    }
+
+    val customFontId: Flow<String?> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { prefs -> prefs[customFontKey]?.takeIf { it.isNotBlank() } }
+    }
+
+    suspend fun setCustomFont(id: String?) {
+        store().edit { prefs ->
+            if (id == null) prefs.remove(customFontKey) else prefs[customFontKey] = id
         }
     }
 
@@ -94,6 +106,7 @@ class ThemeDataStore @Inject constructor(
     suspend fun setFont(font: AppFont) {
         store().edit { prefs ->
             prefs[fontKey] = font.name
+            prefs.remove(customFontKey)
         }
     }
 

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.core.util.uppercaseLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,7 @@ internal fun SettingsSectionLabel(
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
     ) {
         Text(
-            text = text.uppercase(),
+            text = text.uppercaseLabel(),
             style = MaterialTheme.typography.labelMedium,
             letterSpacing = 1.2.sp,
             color = NuvioTheme.colors.TextTertiary
@@ -165,7 +166,7 @@ internal fun SettingsResetButton(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {}
 ) {
-    val flat = isFlatSettingsStyle()
+    val flat = isFlatControlStyle()
     val shape = if (flat) settingsRowShape() else RoundedCornerShape(SettingsPillRadius)
     Button(
         onClick = onClick,

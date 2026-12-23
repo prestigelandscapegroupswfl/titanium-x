@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,7 +42,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -83,6 +84,7 @@ internal fun SubtitleFontPickerDialog(
         title = stringResource(R.string.sub_font),
         subtitle = stringResource(R.string.sub_font_import_desc),
         width = 560.dp,
+        usePlatformDefaultWidth = false,
         suppressFirstKeyUp = false
     ) {
         if (selectedFontId !in fontIds) {
@@ -97,7 +99,7 @@ internal fun SubtitleFontPickerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 340.dp),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
             contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs)
         ) {
             items(SubtitleFonts.builtIn, key = { it }) { fontId ->
@@ -174,16 +176,16 @@ private fun SubtitleFontOption(
                 this.selected = selected
             },
         colors = CardDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+            containerColor = if (selected) NuvioTheme.colors.FocusBackground else Color.Transparent,
             focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
-        shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
+        shape = CardDefaults.shape(RoundedCornerShape(50)),
         scale = CardDefaults.scale(focusedScale = 1f)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.md),
+                .padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -196,7 +198,7 @@ private fun SubtitleFontOption(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (selected) NuvioTheme.colors.Primary else NuvioTheme.colors.TextPrimary,
+                color = NuvioTheme.colors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -229,14 +231,14 @@ private fun SubtitleFontActionCard(
             contentDescription = label
         },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = Color.Transparent,
             focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
-        shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
+        shape = CardDefaults.shape(RoundedCornerShape(50)),
         scale = CardDefaults.scale(focusedScale = 1f)
     ) {
         Row(
-            modifier = Modifier.padding(NuvioTheme.spacing.lg),
+            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {

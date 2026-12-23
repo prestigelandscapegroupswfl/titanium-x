@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.layout.Arrangement
@@ -180,7 +181,7 @@ private fun PauseMetadataView(
                         ImageRequest.Builder(context)
                             .data(logo)
                             .memoryCacheKey(logo)
-                            .crossfade(true)
+                            .crossfade(!UiEffects.lightMode.value)
                             .build()
                     }
                     AsyncImage(
@@ -342,7 +343,7 @@ private fun CastDetailView(
                 val photoRequest = remember(context, member.photo) {
                     ImageRequest.Builder(context)
                         .data(member.photo)
-                        .crossfade(true)
+                        .crossfade(!UiEffects.lightMode.value)
                         .build()
                 }
                 AsyncImage(

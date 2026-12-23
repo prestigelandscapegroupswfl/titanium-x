@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.components.glass.GlassDialogSurface
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.BorderStroke
@@ -44,7 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -73,11 +74,7 @@ fun P2pConsentDialog(
     ) {
         AmbientDialogEffect(onDismiss)
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                    .background(NuvioTheme.colors.BackgroundCard)
-            ) {
+            GlassDialogSurface {
                 Column(
                     modifier = Modifier
                         .width(520.dp) // Increased width from 460.dp to 520.dp for better text distribution
@@ -181,7 +178,7 @@ fun P2pConsentDialog(
                                 .onFocusChanged { enableFocused = it.isFocused },
                             colors = CardDefaults.colors(
                                 containerColor = NuvioTheme.colors.BackgroundElevated,
-                                focusedContainerColor = NuvioTheme.colors.Secondary
+                                focusedContainerColor = NuvioTheme.colors.FocusFill
                             ),
                             border = CardDefaults.border(
                                 focusedBorder = Border(
@@ -195,7 +192,7 @@ fun P2pConsentDialog(
                             Text(
                                 text = stringResource(R.string.p2p_consent_enable),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (enableFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+                                color = if (enableFocused) NuvioTheme.colors.OnFocusFill else NuvioTheme.colors.TextPrimary,
                                 modifier = Modifier
                                     .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
                                     .fillMaxWidth(),

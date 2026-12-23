@@ -49,6 +49,7 @@ import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.screens.player.AutoPlayResolveAttempt
+import com.nuvio.tv.ui.screens.player.sourceFallbackKey
 import com.nuvio.tv.ui.screens.player.SourceFallbackHandoff
 import com.nuvio.tv.ui.screens.player.StreamSidecarSubtitles
 import com.nuvio.tv.ui.screens.player.nextSourceFallbackCandidate
@@ -112,6 +113,9 @@ class StreamScreenViewModel @Inject constructor(
     profileManager: com.nuvio.tv.core.profile.ProfileManager,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
+    private var recommendationJob: Job? = null
+    /** Makes the recommended pick again from the sources shown. */
+    private var recommendAgain: (() -> Unit)? = null
     private var autoPlayHandledForSession = false
     private var directAutoPlayModeInitializedForSession = false
     private var directAutoPlayFlowEnabledForSession = false
@@ -161,6 +165,10 @@ class StreamScreenViewModel @Inject constructor(
         ?.toBooleanStrictOrNull()
         ?: false
     private val streamCacheKey: String = "${contentType.lowercase()}|$videoId"
+    /** The link this title or episode was last played from; its source is marked in the list. */
+    val lastUsedLink: StateFlow<com.nuvio.tv.data.local.CachedStreamLink?> =
+        streamLinkCacheDataStore.lastUsed(streamCacheKey)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private val partyKey: String = com.nuvio.tv.core.party.partyMediaKey(
         metaType = contentType,
         metaId = contentId ?: videoId.substringBefore(":"),
@@ -308,6 +316,10 @@ class StreamScreenViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            // Back from a source that did not open: the card moves on to another one.
+            com.nuvio.tv.core.player.FailedSources.revision.drop(1).collect { recommendAgain?.invoke() }
+        }
+        viewModelScope.launch {
             // A release tried while this list is shown is labelled: moved to the end when it failed for good.
             val unplayable = com.nuvio.tv.core.usenet.UnplayableReleases.get(context)
             unplayable.revision.drop(1).collect { arrangeUsenetOutcomes(unplayable) }
@@ -434,6 +446,8 @@ class StreamScreenViewModel @Inject constructor(
         sourceChipErrorDismissJob?.cancel()
         val newScope = kotlinx.coroutines.CoroutineScope(viewModelScope.coroutineContext + kotlinx.coroutines.SupervisorJob())
         streamLoadScope = newScope
+        recommendationJob?.cancel()
+        recommendAgain = null
         streamLoadJob = newScope.launch {
             streamLoadCompleted = false
             val playerSettings = playerSettingsDataStore.playerSettings.first()
@@ -596,6 +610,11 @@ class StreamScreenViewModel @Inject constructor(
                 playerSettings.streamAutoPlayReuseBingeGroup) {
                 contentId?.let { bingeGroupCacheDataStore.get(it) }
             } else null
+            // The release the previous episode was watched from, for the recommended source. Like any
+            // other mode it goes by the two binge group settings.
+            val previousBingeGroup = persistedBingeGroup.takeIf { episode != null }
+            com.nuvio.tv.ui.screens.player.PreviousRelease.note(videoId, previousBingeGroup)
+            val recommendsAutomatically = playerSettings.streamAutoPlayMode == StreamAutoPlayMode.RECOMMENDED
             val persistedFilename = if (persistedBingeGroup != null) {
                 contentId?.let { bingeGroupCacheDataStore.getFilename(it) }
             } else null
@@ -680,7 +699,9 @@ class StreamScreenViewModel @Inject constructor(
                         )
                     } else null
                     // Fall back to binge group alone
-                    bingeAndFilename ?: bingeAndInfoHash ?: StreamAutoPlaySelector.selectAutoPlayStream(
+                    (bingeAndFilename ?: bingeAndInfoHash)?.takeUnless {
+                        StreamAutoPlaySelector.mayGiveWay(it, playerSettings.streamAutoPlayMode, episode != null)
+                    } ?: StreamAutoPlaySelector.selectAutoPlayStream(
                         streams = allStreams,
                         mode = playerSettings.streamAutoPlayMode,
                         regexPattern = playerSettings.streamAutoPlayRegex,
@@ -690,7 +711,8 @@ class StreamScreenViewModel @Inject constructor(
                         selectedPlugins = playerSettings.streamAutoPlaySelectedPlugins,
                         preferredBingeGroup = persistedBingeGroup,
                         preferBingeGroupInSelection = true,
-                        bingeGroupOnly = true
+                        bingeGroupOnly = true,
+                        isEpisode = episode != null
                     )
                 } else null
 
@@ -712,8 +734,10 @@ class StreamScreenViewModel @Inject constructor(
                         installedAddonNames = installedAddonOrder.toSet(),
                         selectedAddons = playerSettings.streamAutoPlaySelectedAddons,
                         selectedPlugins = playerSettings.streamAutoPlaySelectedPlugins,
-                        preferredBingeGroup = persistedBingeGroup,
-                        preferBingeGroupInSelection = persistedBingeGroup != null
+                        preferredBingeGroup = if (recommendsAutomatically) previousBingeGroup else persistedBingeGroup,
+                        preferBingeGroupInSelection = persistedBingeGroup != null,
+                        isEpisode = episode != null,
+                        runtimeMinutes = _uiState.value.runtime
                     )
                 }
                 if (selectedAutoPlayStream != null) {
@@ -764,6 +788,39 @@ class StreamScreenViewModel @Inject constructor(
                         }
                     )
                 }
+                // Off the main thread: it reads the text of every source, on every answer.
+                val recommend = {
+                    recommendationJob?.cancel()
+                    recommendationJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        // The card follows the auto-play source limits only while that mode uses them.
+                        val recommended = StreamAutoPlaySelector.selectAutoPlayStream(
+                            streams = allStreams,
+                            mode = StreamAutoPlayMode.RECOMMENDED,
+                            regexPattern = "",
+                            source = if (recommendsAutomatically) {
+                                playerSettings.streamAutoPlaySource
+                            } else {
+                                com.nuvio.tv.data.local.StreamAutoPlaySource.ALL_SOURCES
+                            },
+                            installedAddonNames = installedAddonOrder.toSet(),
+                            selectedAddons = if (recommendsAutomatically) playerSettings.streamAutoPlaySelectedAddons else emptySet(),
+                            selectedPlugins = if (recommendsAutomatically) playerSettings.streamAutoPlaySelectedPlugins else emptySet(),
+                            preferredBingeGroup = previousBingeGroup,
+                            isEpisode = episode != null,
+                            runtimeMinutes = _uiState.value.runtime
+                        )
+                        val recommendedSource = recommended?.let {
+                            RecommendedStream(
+                                key = it.sourceFallbackKey(),
+                                reason = com.nuvio.tv.core.player.RecommendedSource.reasonFor(it, previousBingeGroup)
+                            )
+                        }
+                        ensureActive()
+                        updateUiStateIfChanged { it.copy(recommended = recommendedSource) }
+                    }
+                }
+                recommendAgain = recommend
+                recommend()
                 scheduleStreamBadgePresentation(mergedAddonStreams)
             }
 
@@ -821,7 +878,8 @@ class StreamScreenViewModel @Inject constructor(
                         season = season,
                         episode = episode,
                         playerSettings = playerSettings,
-                        installedAddonNames = installedAddonOrder.toSet()
+                        installedAddonNames = installedAddonOrder.toSet(),
+                        runtimeMinutes = _uiState.value.runtime
                     ) { original, prepared ->
                         updateUiStateIfChanged { state ->
                             val updatedGroups = directDebridStreamPreparer.replacePreparedStream(
@@ -854,6 +912,42 @@ class StreamScreenViewModel @Inject constructor(
                             }
                         }
                     }
+                }
+            }
+
+            // The recommended mode does not sit out the wait once a source has all this screen can show.
+            var earlyStartJob: Job? = null
+            var earlyStartSettled = false
+            fun startEarlyIfGoodEnough(data: List<AddonStreams>) {
+                if (!recommendsAutomatically || !directFlowActive || earlyStartSettled) return
+                earlyStartJob?.cancel()
+                earlyStartJob = launch {
+                    val runtimeMinutes = _uiState.value.runtime
+                    val waitMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val found = StreamAutoPlaySelector.orderAddonStreams(data, sourceOrder, preferredServerNames)
+                            .flattenInSearchOrder()
+                        StreamAutoPlaySelector.selectAutoPlayStream(
+                            streams = found,
+                            mode = StreamAutoPlayMode.RECOMMENDED,
+                            regexPattern = "",
+                            source = playerSettings.streamAutoPlaySource,
+                            installedAddonNames = installedAddonOrder.toSet(),
+                            selectedAddons = playerSettings.streamAutoPlaySelectedAddons,
+                            selectedPlugins = playerSettings.streamAutoPlaySelectedPlugins,
+                            preferredBingeGroup = previousBingeGroup,
+                            isEpisode = episode != null,
+                            runtimeMinutes = runtimeMinutes
+                        )?.let {
+                            com.nuvio.tv.core.player.RecommendedSource.waitForBetterMs(
+                                it, found, previousBingeGroup, runtimeMinutes
+                            )
+                        }
+                    } ?: return@launch
+                    earlyStartSettled = true
+                    delay(waitMs)
+                    if (autoSelectTriggered || resolvedAutoPlayTarget || autoPlayHandledForSession) return@launch
+                    lastSuccessData?.let { applySuccess(it, isAllLoaded = true) }
+                    if (resolvedAutoPlayTarget) autoSelectTriggered = true
                 }
             }
 
@@ -923,9 +1017,12 @@ class StreamScreenViewModel @Inject constructor(
                                     selectedPlugins = playerSettings.streamAutoPlaySelectedPlugins,
                                     preferredBingeGroup = persistedBingeGroup,
                                     preferBingeGroupInSelection = true,
-                                    bingeGroupOnly = true
+                                    bingeGroupOnly = true,
+                                    isEpisode = episode != null
                                 )
-                                if (earlyMatch != null) {
+                                if (earlyMatch == null) {
+                                    startEarlyIfGoodEnough(result.data)
+                                } else {
                                     resolvedAutoPlayTarget = true
                                     autoSelectTriggered = true
                                     updateUiStateIfChanged {
@@ -935,6 +1032,8 @@ class StreamScreenViewModel @Inject constructor(
                                         )
                                     }
                                 }
+                            } else {
+                                startEarlyIfGoodEnough(result.data)
                             }
                         }
                         is NetworkResult.Error -> {
@@ -1648,7 +1747,9 @@ class StreamScreenViewModel @Inject constructor(
                     installedAddonNames = autoPlayInstalledAddonNames,
                     triedKeys = triedKeys,
                     failedAddonName = failed.addonName,
-                    failedInfoHash = failed.getEffectiveInfoHash()
+                    failedInfoHash = failed.getEffectiveInfoHash(),
+                    isEpisode = episode != null,
+                    runtimeMinutes = _uiState.value.runtime
                 )?.also { next ->
                     Log.i(
                         TAG,

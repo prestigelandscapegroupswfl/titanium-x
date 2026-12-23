@@ -13,6 +13,8 @@ enum class CustomPosterScreen(val key: String) {
     SEARCH("search"),
     /** Detail screen (recommendations, collection items, person/cast credits) */
     DETAILS("details"),
+    /** The player's info panel */
+    PLAYER_INFO_PANEL("player_info_panel"),
     /** Android TV Watch Next / launcher recommendations */
     TV_RECOMMENDATIONS("tv_recommendations");
 

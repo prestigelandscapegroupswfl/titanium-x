@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,12 +19,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -36,6 +39,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -44,6 +48,7 @@ import com.nuvio.tv.core.player.LetterboxSampler
 import com.nuvio.tv.core.player.LetterboxTracker
 import com.nuvio.tv.core.player.LocalTrailerPlayerPool
 import com.nuvio.tv.core.player.TrailerPlayerPool
+import com.nuvio.tv.core.player.fitToFillScale
 import com.nuvio.tv.data.local.SubtitleStyleSettings
 import com.nuvio.tv.data.trailer.TrailerSubtitleTrack
 import com.nuvio.tv.ui.screens.player.SUBTITLE_BASE_TEXT_SP
@@ -61,6 +66,9 @@ import android.view.LayoutInflater
 import android.view.TextureView
 import com.nuvio.tv.R
 import kotlinx.coroutines.delay
+
+private fun VideoSize.displayAspect(): Float =
+    if (width > 0 && height > 0) width * pixelWidthHeightRatio / height else 0f
 
 private fun buildTrailerMediaItem(videoUrl: String, subtitle: TrailerSubtitleTrack?): MediaItem =
     MediaItem.Builder()
@@ -99,6 +107,9 @@ fun TrailerPlayer(
     overscanZoom: Float = 1f,
     autoCropLetterbox: Boolean = false,
     detectLetterbox: Boolean = false,
+    // Limits the total enlargement of [cropToFill] and [autoCropLetterbox] together; black bars stay
+    // where the video doesn't reach. Null fills the view whatever the enlargement.
+    maxFillZoom: Float? = null,
     modifier: Modifier = Modifier,
     enter: EnterTransition = fadeIn(animationSpec = tween(800)),
     exit: ExitTransition = fadeOut(animationSpec = tween(500)),
@@ -140,11 +151,6 @@ fun TrailerPlayer(
     val playerViewRef = remember { mutableStateOf<PlayerView?>(null) }
     var letterboxZoom by remember(trailerUrl) { mutableFloatStateOf(incomingHandoff?.letterboxZoom ?: 1f) }
     var letterboxZoomLocked by remember(trailerUrl) { mutableStateOf(incomingHandoff?.letterboxZoom != null) }
-    val letterboxZoomState = animateFloatAsState(
-        targetValue = if (autoCropLetterbox) letterboxZoom else 1f,
-        animationSpec = tween(durationMillis = 400),
-        label = "trailerLetterboxZoom"
-    )
     val lastBounds = remember { arrayOfNulls<Rect>(1) }
 
     // Use the shared pool instance instead of creating a new ExoPlayer per focus.
@@ -157,6 +163,24 @@ fun TrailerPlayer(
             null
         }
     }
+
+    var videoAspect by remember(trailerPlayer) {
+        mutableFloatStateOf(trailerPlayer?.videoSize?.displayAspect() ?: 0f)
+    }
+    var viewAspect by remember { mutableFloatStateOf(0f) }
+    // With a limit the video is fitted, not cropped, by the view, and all the enlargement is done here.
+    val useViewCrop = cropToFill && maxFillZoom == null
+    val wantedZoom = if (autoCropLetterbox) letterboxZoom else 1f
+    val letterboxZoomState = animateFloatAsState(
+        targetValue = when {
+            maxFillZoom == null -> wantedZoom
+            cropToFill -> min(fitToFillScale(videoAspect, viewAspect) * wantedZoom, maxFillZoom)
+            else -> 1f
+        },
+        // The size is only known just before the first frame; don't show that step as a zoom.
+        animationSpec = if (maxFillZoom != null && !hasRenderedFirstFrame) snap() else tween(durationMillis = 400),
+        label = "trailerLetterboxZoom"
+    )
 
     // Configure player settings when acquired
     LaunchedEffect(trailerPlayer, muted, cropToFill) {
@@ -288,6 +312,10 @@ fun TrailerPlayer(
                 }
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoSize.displayAspect().takeIf { it > 0f }?.let { videoAspect = it }
+            }
+
             override fun onRenderedFirstFrame() {
                 currentHasRenderedFirstFrameState.value = true
                 currentOnFirstFrameRendered()
@@ -370,7 +398,7 @@ fun TrailerPlayer(
                             setApplyEmbeddedFontSizes(false)
                             setBottomPaddingFraction(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
                         }
-                        resizeMode = if (cropToFill) {
+                        resizeMode = if (useViewCrop) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
                             AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -383,7 +411,7 @@ fun TrailerPlayer(
                         view.player = trailerPlayer
                     }
                     view.subtitleView?.applyTrailerSubtitleStyle(subtitleStyle, subtitleTypeface)
-                    view.resizeMode = if (cropToFill) {
+                    view.resizeMode = if (useViewCrop) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -398,6 +426,8 @@ fun TrailerPlayer(
                     .onGloballyPositioned { coordinates ->
                         val bounds = coordinates.boundsInWindow()
                         lastBounds[0] = bounds
+                        val size = coordinates.size
+                        if (size.height > 0) viewAspect = size.width.toFloat() / size.height
                         resolvedPool?.onOwnerBounds(ownerToken, bounds)
                     }
                     .clipToBounds()
@@ -405,6 +435,10 @@ fun TrailerPlayer(
                         alpha = playerAlphaState.value
                         scaleX = zoomScale * letterboxZoomState.value
                         scaleY = zoomScale * letterboxZoomState.value
+                    }
+                    .drawBehind {
+                        // Keeps the still backdrop from showing where a wide video leaves bars.
+                        if (maxFillZoom != null && autoCropLetterbox) drawRect(Color.Black)
                     }
             )
         }

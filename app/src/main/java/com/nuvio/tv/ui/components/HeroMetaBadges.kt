@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.theme.NuvioTheme
+import java.util.Locale
 
 /**
  * Normalizes a raw age rating (e.g. "PG-13") for display as a hero badge, or null when blank.
@@ -33,18 +34,19 @@ internal fun heroAgeRatingBadgeText(ageRating: String?): String? =
 
 /**
  * Maps a raw TMDB/addon status (e.g. "Returning Series") to the localized, upper-cased
- * hero badge label, or null when blank. Unknown statuses are shown as-is, upper-cased.
+ * hero badge label, or null when blank. "Released" is the normal case and says nothing, so it
+ * has no badge. Unknown statuses are shown as-is, upper-cased.
  */
 @Composable
 internal fun rememberHeroStatusBadgeText(status: String?, isSeries: Boolean): String? {
     val trimmed = status?.trim()?.takeIf { it.isNotBlank() } ?: return null
     val normalized = trimmed.lowercase()
+    if (normalized == "released") return null
     val resId = when (normalized) {
         "ended" -> if (isSeries) R.string.series_status_ended else R.string.movie_status_ended
         "continuing", "returning series" -> if (isSeries) R.string.series_status_continuing else R.string.movie_status_continuing
         "current" -> if (isSeries) R.string.series_status_current else R.string.movie_status_current
         "cancelled", "canceled" -> if (isSeries) R.string.series_status_cancelled else R.string.movie_status_cancelled
-        "released" -> if (isSeries) R.string.series_status_released else R.string.movie_status_released
         "planned" -> if (isSeries) R.string.series_status_planned else R.string.movie_status_planned
         "rumored" -> if (isSeries) R.string.series_status_rumored else R.string.movie_status_rumored
         "in production" -> if (isSeries) R.string.series_status_in_production else R.string.movie_status_in_production
@@ -53,7 +55,7 @@ internal fun rememberHeroStatusBadgeText(status: String?, isSeries: Boolean): St
     }
     return if (resId != 0) {
         val localized = stringResource(resId)
-        remember(localized) { localized.uppercase() }
+        remember(localized) { localized.uppercase(Locale.getDefault()) }
     } else {
         remember(trimmed) { trimmed.uppercase() }
     }

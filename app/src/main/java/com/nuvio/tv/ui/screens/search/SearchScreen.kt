@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.search
 
 import com.nuvio.tv.ui.util.isRtlLayout
+import com.nuvio.tv.ui.components.FocusedArtwork
+import com.nuvio.tv.ui.components.FocusedArtworkAccent
+import com.nuvio.tv.ui.components.ambientAccentGlow
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -575,6 +578,8 @@ fun SearchScreen(
     }
 
     val imeTeardownKeyBypass = remember { ImeTeardownKeyBypass() }
+    val focusedArtwork = remember { FocusedArtwork() }
+    FocusedArtworkAccent(focusedArtwork)
 
     Box(
         modifier = Modifier
@@ -588,7 +593,8 @@ fun SearchScreen(
                 }
                 false
             }
-            .background(NuvioTheme.colors.Background),
+            .background(NuvioTheme.colors.Background)
+            .ambientAccentGlow(),
         contentAlignment = Alignment.TopCenter
     ) {
         val listState = rememberLazyListState()
@@ -896,6 +902,7 @@ fun SearchScreen(
                                     // Prefetch meta for the focused item to warm cache for detail screen.
                                     catalogRow.items.getOrNull(itemIndex)?.let { item ->
                                         viewModel.prefetchMetaOnFocus(item.id, item.rawType)
+                                        focusedArtwork.focus(item.id, item.poster, item.logo)
                                     }
                                     lastFocusedRowKey = catalogKey
                                 },

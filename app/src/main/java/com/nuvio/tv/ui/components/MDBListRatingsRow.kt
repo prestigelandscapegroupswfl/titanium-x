@@ -7,8 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
@@ -20,6 +24,7 @@ import com.nuvio.tv.domain.model.RottenTomatoesStatus
 import com.nuvio.tv.ui.theme.NuvioTheme
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import kotlin.math.roundToInt
 
 @Composable
 fun MDBListRatingsRow(
@@ -30,8 +35,7 @@ fun MDBListRatingsRow(
     iconSize: Dp = NuvioTheme.spacing.xl
 ) {
     val orderedProviders = remember(ratings, maxItems, order) {
-        order.filter { provider -> getRatingValue(ratings, provider) != null }
-            .take(maxItems)
+        availableRatingProviders(ratings, order).take(maxItems)
     }
 
     Row(
@@ -45,6 +49,12 @@ fun MDBListRatingsRow(
         }
     }
 }
+
+internal fun availableRatingProviders(ratings: MDBListRatings, order: List<String>): List<String> =
+    order.filter { provider -> getRatingValue(ratings, provider) != null }
+
+/** Keeps the small scores readable over a bright backdrop. */
+private val RatingTextShadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(0f, 1f), blurRadius = 6f)
 
 @Composable
 private fun RatingBadge(
@@ -93,8 +103,11 @@ private fun RatingBadge(
         )
         Text(
             text = formatMDBListRating(provider, rating),
-            style = MaterialTheme.typography.labelMedium,
-            color = NuvioTheme.extendedColors.textSecondary
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                shadow = RatingTextShadow
+            ),
+            color = NuvioTheme.colors.TextPrimary
         )
     }
 }
@@ -111,11 +124,8 @@ private fun getRatingValue(ratings: MDBListRatings, provider: String): Double? =
     else -> null
 }
 
-private fun formatMDBListRating(provider: String, rating: Double): String {
-    return when (provider) {
-        "imdb", "tmdb", "letterboxd" -> String.format("%.1f", rating)
-        else -> {
-            if (rating % 1.0 == 0.0) rating.toInt().toString() else String.format("%.1f", rating)
-        }
-    }
+/** Scores out of 5 or 10 keep one decimal, in the reader's own format; scores out of 100 are whole. */
+private fun formatMDBListRating(provider: String, rating: Double): String = when (provider) {
+    "imdb", "letterboxd", "mal" -> String.format("%.1f", rating)
+    else -> rating.roundToInt().toString()
 }

@@ -12,7 +12,9 @@ data class MDBListSettings(
     val showMetacritic: Boolean = true,
     val showMal: Boolean = true,
     val showOnHero: Boolean = false,
-    val ratingOrder: List<String> = DEFAULT_RATING_ORDER
+    val ratingOrder: List<String> = DEFAULT_RATING_ORDER,
+    /** Ratings shown at the top of the detail page; the Ratings section always shows them all. */
+    val detailTopRatings: Set<String> = DEFAULT_DETAIL_TOP_RATINGS
 ) {
     fun hasEnabledProviders(): Boolean =
         showTrakt || showImdb || showTmdb || showLetterboxd ||
@@ -33,7 +35,11 @@ data class MDBListSettings(
         }
     }
 
+    /** The enabled ratings chosen for the top of the detail page, in the rating order. */
+    fun detailTopRatingOrder(): List<String> = enabledRatingOrder().filter { it in detailTopRatings }
+
     companion object {
+        val DEFAULT_DETAIL_TOP_RATINGS = setOf("imdb", "tomatoes", "trakt")
         val DEFAULT_RATING_ORDER = listOf(
             "imdb", "trakt", "tmdb", "tomatoes", "audience",
             "letterboxd", "metacritic", "mal"

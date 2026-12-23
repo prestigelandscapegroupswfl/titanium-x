@@ -171,7 +171,7 @@
     <string name="hero_director">Regjisori: %1$s</string>
     <string name="hero_writer">Skenaristi: %1$s</string>
     <string name="hero_play">Luaj</string>
-    <string name="hero_play_episode">Luaj S%1$d E%2$d</string>
+    <string name="hero_play_episode">Luaj S%1$d · E%2$d</string>
     <string name="hero_add_to_library">Shto në bibliotekë</string>
     <string name="hero_remove_from_library">Hiq nga biblioteka</string>
     <string name="hero_mark_watched">Shëno si të shikuar</string>
@@ -212,9 +212,9 @@
     <string name="detail_marked_previous_watched">Episode të mëparshme të shënuara si të shikuara: %1$d</string>
     <string name="detail_btn_play">Luaj</string>
     <string name="detail_btn_resume">Vazhdo</string>
-    <string name="detail_btn_play_episode">Luaj S%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">Vazhdo S%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">Tjetra S%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">Luaj S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Vazhdo S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Tjetra S%1$d · E%2$d</string>
     <string name="detail_tab_cast">Krijuesi dhe aktorët</string>
     <string name="cast_role_creator">Krijuesi</string>
     <string name="cast_role_director">Regjisori</string>
@@ -226,7 +226,7 @@
     <string name="detail_more_like_this_powered_by_trakt">Mundësuar nga Trakt</string>
     <string name="detail_comments_title">Komentet</string>
     <string name="detail_comments_subtitle">Vlerësime nga Trakt</string>
-    <string name="detail_comments_subtitle_episode">Vlerësime nga Trakt për S%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">Vlerësime nga Trakt për S%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Seriali</string>
     <string name="detail_comments_mode_episode">Episod</string>
     <string name="detail_comments_mode_episode_change">Ndrysho episodin (%1$s)</string>
@@ -1486,7 +1486,7 @@
     <string name="stream_player_internal">I brendshëm</string>
     <string name="stream_player_external">I jashtëm</string>
     <string name="stream_filter_all">Të gjitha</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
     <string name="player_no_external_player">Nuk u gjet luajtës i jashtëm</string>
     <string name="player_loading_preparing">Duke përgatitur transmetimin…</string>
     <string name="player_loading_detecting_format">Duke zbuluar formatin e transmetimit…</string>
@@ -1527,7 +1527,7 @@
     <string name="parental_severity_mild">E lehtë</string>
     <string name="player_ends_at">Përfundon në %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_subtitle_delay">Vonesa e titrave</string>
     <string name="player_error_title">Gabim riprodhimi</string>
     <string name="player_go_back">Kthehu</string>

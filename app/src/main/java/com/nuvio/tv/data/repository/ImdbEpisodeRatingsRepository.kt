@@ -14,7 +14,8 @@ import javax.inject.Singleton
 
 @Singleton
 class ImdbEpisodeRatingsRepository @Inject constructor(
-    private val seriesGraphApi: SeriesGraphApi
+    private val seriesGraphApi: SeriesGraphApi,
+    private val tmdbApi: com.nuvio.tv.data.remote.api.TmdbApi
 ) {
     private data class CacheEntry(
         val episodes: List<ExternalEpisodeRating>,
@@ -33,12 +34,14 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
         tmdbId: Int?,
         addonEpisodes: List<AddonEpisodeAirDate>
     ): Map<Pair<Int, Int>, Double> {
-        return alignEpisodeRatings(addonEpisodes, getExternalEpisodes(imdbId, tmdbId))
+        val seasons = addonEpisodes.mapNotNull { it.season }.distinct().sorted()
+        return alignEpisodeRatings(addonEpisodes, getExternalEpisodes(imdbId, tmdbId, seasons))
     }
 
     private suspend fun getExternalEpisodes(
         imdbId: String?,
-        tmdbId: Int?
+        tmdbId: Int?,
+        seasons: List<Int>
     ): List<ExternalEpisodeRating> {
         val normalizedImdbId = imdbId
             ?.trim()
@@ -61,7 +64,7 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
         val deferred = inFlightMutex.withLock {
             inFlight[cacheKey] ?: scope.async {
                 try {
-                    fetchEpisodeRatings(tmdbId = normalizedTmdbId).also { result ->
+                    fetchEpisodeRatings(tmdbId = normalizedTmdbId, seasons = seasons).also { result ->
                         cache[cacheKey] = CacheEntry(
                             episodes = result,
                             expiresAtMs = System.currentTimeMillis() + cacheTtlMs
@@ -80,12 +83,45 @@ class ImdbEpisodeRatingsRepository @Inject constructor(
         return deferred.await()
     }
 
-    private suspend fun fetchEpisodeRatings(tmdbId: Int?): List<ExternalEpisodeRating> {
-        if (tmdbId != null && tmdbId > 0) {
-            return fetchFromSeriesGraph(tmdbId)
+    private suspend fun fetchEpisodeRatings(tmdbId: Int?, seasons: List<Int>): List<ExternalEpisodeRating> {
+        if (tmdbId == null || tmdbId <= 0) return emptyList()
+        // SeriesGraph needs IMDB_RATINGS_API_BASE_URL; without it (or when it has nothing for the
+        // show) the episodes' own TMDB scores are used.
+        val fromSeriesGraph = if (com.nuvio.tv.BuildConfig.IMDB_RATINGS_API_BASE_URL.isNotBlank()) {
+            fetchFromSeriesGraph(tmdbId)
+        } else {
+            emptyList()
         }
+        if (fromSeriesGraph.any { it.rating != null }) return fromSeriesGraph
+        return fetchFromTmdb(tmdbId, seasons)
+    }
 
-        return emptyList()
+    private suspend fun fetchFromTmdb(tmdbId: Int, seasons: List<Int>): List<ExternalEpisodeRating> {
+        val apiKey = com.nuvio.tv.core.tmdb.TmdbApiKey.current
+        if (apiKey.isBlank() || seasons.isEmpty()) return emptyList()
+        return kotlinx.coroutines.coroutineScope {
+            seasons.map { season ->
+                async {
+                    try {
+                        val response = tmdbApi.getTvSeasonDetails(tmdbId, season, apiKey)
+                        if (!response.isSuccessful) return@async emptyList()
+                        response.body()?.episodes.orEmpty().mapNotNull { episode ->
+                            ExternalEpisodeRating(
+                                season = season,
+                                episode = episode.episodeNumber ?: return@mapNotNull null,
+                                airDate = episode.airDate,
+                                // TMDB reports 0 for an episode nobody has rated yet.
+                                rating = episode.voteAverage?.takeIf { it > 0.0 }
+                            )
+                        }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        Log.w(tag, "Error fetching TMDB season $season ratings for tmdbId=$tmdbId", e)
+                        emptyList()
+                    }
+                }
+            }.flatMap { it.await() }
+        }
     }
 
     private suspend fun fetchFromSeriesGraph(tmdbId: Int): List<ExternalEpisodeRating> {

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.cast
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.util.isRtlLayout
 import androidx.compose.ui.graphics.graphicsLayer
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -453,7 +454,7 @@ private fun HeroSection(
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(photo)
-                            .crossfade(true)
+                            .crossfade(!UiEffects.lightMode.value)
                             .size(
                                 width = with(LocalDensity.current) { 160.dp.roundToPx() },
                                 height = with(LocalDensity.current) { 240.dp.roundToPx() }

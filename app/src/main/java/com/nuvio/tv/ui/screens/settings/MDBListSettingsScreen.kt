@@ -62,9 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -74,6 +74,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.components.NuvioDialog
+import com.nuvio.tv.ui.components.glass.LocalOnGlass
 import com.nuvio.tv.ui.components.TvReorderList
 import com.nuvio.tv.ui.components.tvReorderDisabledFocusBorder
 import com.nuvio.tv.ui.theme.NuvioMotion
@@ -139,6 +140,25 @@ internal fun MDBListSettingsBody(
         }
     }
     val moveButtonFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    var showDetailTopDialog by remember { mutableStateOf(false) }
+    val enabledProviders = ratingItems.filter { it.checked }.map { it.provider }
+    val detailTopShown = enabledProviders.filter { it in uiState.detailTopRatings }
+
+    if (showDetailTopDialog) {
+        SettingsMultiChoiceDialog(
+            title = stringResource(R.string.mdblist_detail_top_title),
+            subtitle = stringResource(R.string.mdblist_detail_top_subtitle),
+            options = enabledProviders.map { SettingsPickerOption(it, ratingProviderLabel(it)) },
+            selectedValues = detailTopShown,
+            onValuesSelected = { chosen ->
+                // Sources switched off below are not listed here; keep their choice for later.
+                val hidden = uiState.detailTopRatings - enabledProviders.toSet()
+                onEvent(MDBListSettingsEvent.SetDetailTopRatings(chosen.toSet() + hidden))
+                showDetailTopDialog = false
+            },
+            onDismiss = { showDetailTopDialog = false }
+        )
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -214,6 +234,18 @@ internal fun MDBListSettingsBody(
                                     }
                                 },
                                 enabled = uiState.enabled
+                            )
+
+                            SettingsActionRow(
+                                title = stringResource(R.string.mdblist_detail_top_title),
+                                subtitle = stringResource(R.string.mdblist_detail_top_subtitle),
+                                value = detailTopShown.takeIf { it.isNotEmpty() }
+                                    ?.joinToString(", ") { ratingProviderLabel(it) }
+                                    ?: stringResource(R.string.action_none),
+                                onClick = {
+                                    if (uiState.movingRatingKey == null) showDetailTopDialog = true
+                                },
+                                enabled = uiState.enabled && enabledProviders.isNotEmpty()
                             )
 
                             SettingsToggleRow(
@@ -389,8 +421,11 @@ private fun MDBListApiKeyDialog(
                 onClick = { if (!validating) viewModel.validateAndSaveApiKey(value, onSaved) },
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.BackgroundCard,
-                    contentColor = NuvioTheme.colors.TextPrimary
-                )
+                    contentColor = NuvioTheme.colors.TextPrimary,
+                    focusedContainerColor = NuvioTheme.colors.FocusFill,
+                    focusedContentColor = NuvioTheme.colors.OnFocusFill
+                ),
+                scale = ButtonDefaults.scale(focusedScale = 1f)
             ) {
                 Text(if (validating) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
             }
@@ -423,7 +458,8 @@ private fun RatingOrderRow(
             runCatching { moveFocusRequester.requestFocus() }
         }
     }
-    val flat = isFlatSettingsStyle()
+    val flat = isFlatControlStyle()
+    val glass = LocalOnGlass.current
     val contentAlpha = if (enabled) 1f else 0.4f
     val rowShape = settingsRowShape()
     val toggleShape = RoundedCornerShape(NuvioTheme.radii.md)
@@ -434,7 +470,7 @@ private fun RatingOrderRow(
     val containerColor by animateColorAsState(
         targetValue = when {
             isMoving -> NuvioTheme.colors.FocusBackground
-            flat -> Color.Transparent
+            glass || flat -> Color.Transparent
             else -> NuvioTheme.colors.Background
         },
         animationSpec = NuvioMotion.focusTween(),
@@ -524,7 +560,7 @@ private fun RatingOrderRow(
                             containerColor = NuvioTheme.colors.Secondary,
                             contentColor = NuvioTheme.colors.OnSecondary,
                             focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
-                            focusedContentColor = NuvioTheme.colors.OnSecondary
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
                         )
                     } else {
                         ButtonDefaults.colors(
@@ -536,7 +572,9 @@ private fun RatingOrderRow(
                             contentColor = NuvioTheme.colors.TextSecondary.copy(alpha = contentAlpha),
                             focusedContainerColor = NuvioTheme.colors.FocusBackground,
                             focusedContentColor = NuvioTheme.colors.Primary,
-                            disabledContainerColor = if (flat) {
+                            disabledContainerColor = if (glass) {
+                                NuvioTheme.colors.DisabledContainer
+                            } else if (flat) {
                                 NuvioTheme.colors.BackgroundElevated.copy(alpha = 0.25f)
                             } else {
                                 NuvioTheme.colors.BackgroundCard.copy(alpha = 0.4f)

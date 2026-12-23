@@ -59,9 +59,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -95,6 +95,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 internal suspend fun requestFocusWhenReady(
     requester: FocusRequester,
@@ -154,7 +157,11 @@ fun NuvioTextField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    /** Optional URL prefix outside the editable value; an empty string keeps the same input layout. */
+    prefixText: String? = null,
+    /** Show the text as dots (passwords). */
+    secret: Boolean = false
 ) {
     var isEditing by remember { mutableStateOf(false) }
     val textFieldFocusRequester = remember { FocusRequester() }
@@ -208,6 +215,8 @@ fun NuvioTextField(
                         }
                     },
                 singleLine = true,
+                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    else androidx.compose.ui.text.input.VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
                     onDone = {
@@ -218,18 +227,37 @@ fun NuvioTextField(
                 ),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(
                     color = NuvioTheme.colors.TextPrimary,
-                                            textDirection = TextDirection.Content
+                    textDirection = if (prefixText == null) TextDirection.Content else TextDirection.Ltr
                 ),
                 cursorBrush = SolidColor(if (isEditing) NuvioTheme.colors.Primary else Color.Transparent),
                 decorationBox = { innerTextField ->
-                    if (value.isEmpty() && placeholder.isNotEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NuvioTheme.colors.TextTertiary
-                        )
+                    if (prefixText == null) {
+                        if (value.isEmpty() && placeholder.isNotEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTheme.colors.TextTertiary
+                            )
+                        }
+                        innerTextField()
+                    } else CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        // Keep the editable node in this same slot when a full URL is pasted.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (prefixText.isNotEmpty()) Text(
+                                text = prefixText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTheme.colors.TextPrimary
+                            )
+                            Box(Modifier.weight(1f)) {
+                                if (value.isEmpty() && placeholder.isNotEmpty()) Text(
+                                    text = placeholder,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = NuvioTheme.colors.TextTertiary
+                                )
+                                innerTextField()
+                            }
+                        }
                     }
-                    innerTextField()
                 }
             )
         }

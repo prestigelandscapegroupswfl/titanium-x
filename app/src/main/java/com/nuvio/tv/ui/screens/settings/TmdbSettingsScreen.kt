@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.tmdb.TmdbApiKey
 import com.nuvio.tv.data.local.AVAILABLE_TMDB_LANGUAGES
 import com.nuvio.tv.data.local.displayName
 
@@ -54,6 +55,7 @@ fun TmdbSettingsContent(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showApiKeyDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -91,6 +93,24 @@ fun TmdbSettingsContent(
                                 } else {
                                     Modifier
                                 })
+                    )
+                }
+
+                item(key = "tmdb_api_key") {
+                    val key = uiState.apiKey
+                    SettingsActionRow(
+                        title = stringResource(R.string.tmdb_api_key_title),
+                        subtitle = stringResource(
+                            if (key != null && !TmdbApiKey.isUsable(key)) R.string.tmdb_api_key_missing_subtitle
+                            else R.string.tmdb_api_key_subtitle
+                        ),
+                        value = when {
+                            key == null -> ""
+                            key.isEmpty() -> stringResource(R.string.tmdb_api_key_missing)
+                            !TmdbApiKey.isUsable(key) -> stringResource(R.string.tmdb_api_key_unusable)
+                            else -> "••••••" + key.takeLast(4)
+                        },
+                        onClick = { showApiKeyDialog = true }
                     )
                 }
 
@@ -264,6 +284,24 @@ fun TmdbSettingsContent(
             SettingsVerticalScrollIndicators(state = tmdbListState)
             }
         }
+    }
+
+    if (showApiKeyDialog) {
+        ApiKeyDialog(
+            texts = ApiKeyDialogTexts(
+                title = stringResource(R.string.tmdb_api_key_dialog_title),
+                subtitle = stringResource(R.string.tmdb_api_key_dialog_subtitle),
+                placeholder = stringResource(R.string.tmdb_api_key_placeholder),
+                invalid = stringResource(R.string.tmdb_api_key_invalid),
+                unverified = stringResource(R.string.tmdb_api_key_unverified),
+                saved = stringResource(R.string.tmdb_api_key_saved)
+            ),
+            currentValue = uiState.apiKey.orEmpty(),
+            validate = viewModel::checkApiKey,
+            onSave = viewModel::saveApiKey,
+            onClear = { viewModel.saveApiKey("") },
+            onDismiss = { showApiKeyDialog = false }
+        )
     }
 
     if (showLanguageDialog) {

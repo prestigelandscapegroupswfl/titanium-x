@@ -1110,7 +1110,12 @@ private class AutoSyncRunUi(
     /** Remembers a subtitle that replaced the user's pick and shows the run's final status. */
     fun onFinished(finalApplied: AutoSyncProgressiveProposal, state: AutoSyncState) {
         val finalSubtitle = resolveSubtitle(finalApplied)
-        if (finalSubtitle != null && finalApplied.candidateKey != originalKey) {
+        // Saved only over a subtitle the user chose: an automatic pick kept as theirs would come
+        // back on every later start, ahead of the file's own subtitle.
+        if (finalSubtitle != null &&
+            finalApplied.candidateKey != originalKey &&
+            controller.isUserExplicitSubtitleSelection
+        ) {
             controller.rememberAddonSubtitleSelection(finalSubtitle)
         }
         markStatusIfChanged(finalApplied.subtitleUrl, state)

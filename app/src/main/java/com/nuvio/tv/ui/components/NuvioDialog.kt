@@ -1,12 +1,15 @@
 package com.nuvio.tv.ui.components
 
+import androidx.compose.ui.unit.sp
+import com.nuvio.tv.ui.components.glass.overlayGlass
+import com.nuvio.tv.ui.components.glass.GlassWindowDim
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.GlassDialogTheme
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
 
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,15 +19,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,40 +49,29 @@ fun NuvioDialog(
     titleTextAlign: TextAlign = TextAlign.Start,
     suppressFirstKeyUp: Boolean = true,
     usePlatformDefaultWidth: Boolean = true,
-    containerBrush: Brush? = null,
-    containerBorderColor: Color? = null,
-    containerBorderWidth: Dp = NuvioTheme.spacing.hairline,
-    containerCornerRadius: Dp = NuvioTheme.radii.xl,
     contentPadding: Dp = NuvioTheme.spacing.xl,
     contentSpacing: Dp = NuvioTheme.spacing.lg,
+    /** A short list of actions: narrow, small title, rows close together, like a poster's long press. */
+    menu: Boolean = false,
     backgroundContent: @Composable BoxScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
     var isReady by remember { mutableStateOf(!suppressFirstKeyUp) }
     val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - NuvioTheme.spacing.xxxl).coerceAtLeast(320.dp)
-    val containerShape = RoundedCornerShape(containerCornerRadius)
-    val backgroundModifier = if (containerBrush == null) {
-        Modifier.background(NuvioTheme.colors.BackgroundElevated, containerShape)
-    } else {
-        Modifier.background(containerBrush, containerShape)
-    }
+    val accent = NuvioTheme.colors.Secondary
 
+    OpenWindows.Track()
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth)
+        properties = DialogProperties(usePlatformDefaultWidth = usePlatformDefaultWidth && !menu)
     ) {
         AmbientDialogEffect(onDismiss)
+        GlassWindowDim()
         Box(
             modifier = Modifier
-                .width(width)
+                .width(if (menu) 352.dp else width)
                 .heightIn(max = maxDialogHeight)
-                .clip(containerShape)
-                .then(backgroundModifier)
-                .border(
-                    containerBorderWidth,
-                    containerBorderColor ?: NuvioTheme.colors.Border,
-                    containerShape
-                )
+                .overlayGlass(GlassShape, accent)
                 .onPreviewKeyEvent { event ->
                     val native = event.nativeKeyEvent
                     if (isSelectKey(native.keyCode) || native.keyCode == AndroidKeyEvent.KEYCODE_MENU) {
@@ -96,36 +85,50 @@ fun NuvioDialog(
                     false
                 }
         ) {
-            backgroundContent()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(contentPadding),
-                verticalArrangement = Arrangement.spacedBy(contentSpacing)
-            ) {
-                if (title.isNotBlank()) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            textDirection = title.contentTextDirection()
-                        ),
-                        color = NuvioTheme.colors.TextPrimary,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = titleTextAlign,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            GlassDialogTheme {
+                backgroundContent()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(if (menu) 8.dp else contentPadding),
+                    verticalArrangement = Arrangement.spacedBy(if (menu) 2.dp else contentSpacing)
+                ) {
+                    if (menu) {
+                        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 6.dp)) {
+                            listOfNotNull(title.takeIf { it.isNotBlank() }, subtitle).forEach { line ->
+                                Text(
+                                    text = line,
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        if (title.isNotBlank()) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    textDirection = title.contentTextDirection()
+                                ),
+                                color = NuvioTheme.colors.TextPrimary,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = titleTextAlign,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (subtitle != null) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTheme.colors.TextSecondary
+                            )
+                        }
+                    }
+                    content()
                 }
-
-                if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NuvioTheme.colors.TextSecondary
-                    )
-                }
-
-                content()
             }
         }
     }

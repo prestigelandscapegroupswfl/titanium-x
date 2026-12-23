@@ -184,7 +184,7 @@
     <string name="hero_director">Rendező: %1$s</string>
     <string name="hero_writer">Író: %1$s</string>
     <string name="hero_play">Lejátszás</string>
-    <string name="hero_play_episode">Lejátszás S%1$d E%2$d</string>
+    <string name="hero_play_episode">Lejátszás S%1$d · E%2$d</string>
     <string name="hero_add_to_library">Hozzáadás a könyvtárhoz</string>
     <string name="hero_remove_from_library">Eltávolítás a könyvtárból</string>
     <string name="hero_mark_watched">Megjelölés megtekintettként</string>
@@ -254,7 +254,7 @@
     <string name="detail_more_like_this_powered_by_simkl">Forrás: Simkl</string>
     <string name="detail_comments_title">Hozzászólások</string>
     <string name="detail_comments_subtitle">Kritikák a Traktról</string>
-    <string name="detail_comments_subtitle_episode">Kritikák a Traktról (S%1$dE%2$d)</string>
+    <string name="detail_comments_subtitle_episode">Kritikák a Traktról (S%1$d · E%2$d)</string>
     <string name="detail_comments_mode_show">Sorozat</string>
     <string name="detail_comments_mode_episode">Epizód</string>
     <string name="detail_comments_mode_episode_change">Epizód váltása (%1$s)</string>
@@ -1962,7 +1962,7 @@
     <string name="stream_player_internal">Belső</string>
     <string name="stream_player_external">Külső</string>
     <string name="stream_filter_all">Összes</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
 
     <string name="player_no_external_player">Nem található külső lejátszó</string>
     <string name="player_loading_preparing">Stream előkészítése...</string>
@@ -2008,7 +2008,7 @@
     <string name="player_ends_at">Befejezés: %1$s</string>
     <string name="player_live_watched">ÉLŐ  %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_subtitle_delay">Felirat késleltetése</string>
     <string name="player_error_title">Lejátszási hiba</string>
     <string name="player_go_back">Visszalépés</string>

@@ -111,7 +111,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import androidx.compose.ui.res.stringResource
@@ -670,8 +670,11 @@ fun ProfileSelectionScreen(
                         .focusRequester(primaryDialogFocusRequester),
                     colors = ButtonDefaults.colors(
                         containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = NuvioTheme.colors.FocusFill,
+                        focusedContentColor = NuvioTheme.colors.OnFocusFill
+                    ),
+                    scale = ButtonDefaults.scale(focusedScale = 1f)
                 ) {
                     Text(stringResource(R.string.profile_edit_label))
                 }
@@ -686,8 +689,11 @@ fun ProfileSelectionScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = NuvioTheme.colors.FocusFill,
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
+                        ),
+                        scale = ButtonDefaults.scale(focusedScale = 1f)
                     ) {
                         Text(stringResource(R.string.profile_copy_settings_label))
                     }
@@ -706,8 +712,11 @@ fun ProfileSelectionScreen(
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.colors(
                         containerColor = NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
-                    )
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = NuvioTheme.colors.FocusFill,
+                        focusedContentColor = NuvioTheme.colors.OnFocusFill
+                    ),
+                    scale = ButtonDefaults.scale(focusedScale = 1f)
                 ) {
                     Text(
                         if (profilePinEnabled[profile.id] == true) {
@@ -728,8 +737,11 @@ fun ProfileSelectionScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = NuvioTheme.colors.FocusFill,
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
+                        ),
+                        scale = ButtonDefaults.scale(focusedScale = 1f)
                     ) {
                         Text(stringResource(R.string.profile_pin_remove))
                     }

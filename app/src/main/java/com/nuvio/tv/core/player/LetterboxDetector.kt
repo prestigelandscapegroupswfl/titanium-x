@@ -4,6 +4,17 @@ import android.graphics.Bitmap
 import android.view.TextureView
 import kotlin.math.abs
 
+/**
+ * The most a detail page background trailer is enlarged to hide black bars. YouTube's 1080p streams
+ * have a low bitrate, so enlarging them further looks muddy; what is left of the bars stays visible.
+ */
+const val MAX_BACKGROUND_TRAILER_ZOOM = 1.2f
+
+/** How much a video fitted inside a view must be enlarged to cover it; 1 when a size is unknown. */
+fun fitToFillScale(videoAspect: Float, viewAspect: Float): Float =
+    if (videoAspect <= 0f || viewAspect <= 0f) 1f
+    else maxOf(videoAspect / viewAspect, viewAspect / videoAspect)
+
 object LetterboxDetector {
 
     const val SAMPLE_INTERVAL_MS = 400L

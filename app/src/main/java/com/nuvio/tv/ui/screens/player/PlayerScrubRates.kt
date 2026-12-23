@@ -13,10 +13,12 @@ object PlayerScrubRates {
     const val STEP_MEDIUM_MS = 20_000L
     const val STEP_LONG_MS = 30_000L
     const val STEP_VERY_LONG_MS = 60_000L
+    const val STEP_HUGE_MS = 120_000L
 
     private const val MEDIUM_REPEAT_THRESHOLD = 3
     private const val LONG_REPEAT_THRESHOLD = 8
     private const val VERY_LONG_REPEAT_THRESHOLD = 15
+    private const val HUGE_REPEAT_THRESHOLD = 28
 
     /**
      * Returns the seek delta magnitude (always positive) for the given key
@@ -25,6 +27,7 @@ object PlayerScrubRates {
     fun stepMsForKeyRepeat(repeatCount: Int): Long {
         val count = repeatCount.coerceAtLeast(0)
         return when {
+            count >= HUGE_REPEAT_THRESHOLD -> STEP_HUGE_MS
             count >= VERY_LONG_REPEAT_THRESHOLD -> STEP_VERY_LONG_MS
             count >= LONG_REPEAT_THRESHOLD -> STEP_LONG_MS
             count >= MEDIUM_REPEAT_THRESHOLD -> STEP_MEDIUM_MS
@@ -35,6 +38,14 @@ object PlayerScrubRates {
     /** Signed delta for a left/rewind (negative) or right/forward (positive) scrub. */
     fun deltaMsForKeyRepeat(repeatCount: Int, forward: Boolean): Long {
         val step = stepMsForKeyRepeat(repeatCount)
-        return if (forward) step else -step
+        val delta = if (forward) step else -step
+        _lastStep.value = ScrubStep(delta, android.os.SystemClock.uptimeMillis())
+        return delta
     }
+
+    /** The last step taken, so the screen can show how fast a held key is scrubbing. */
+    data class ScrubStep(val deltaMs: Long, val atMs: Long)
+
+    private val _lastStep = kotlinx.coroutines.flow.MutableStateFlow<ScrubStep?>(null)
+    val lastStep: kotlinx.coroutines.flow.StateFlow<ScrubStep?> = _lastStep
 }

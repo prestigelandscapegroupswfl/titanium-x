@@ -3,7 +3,6 @@
 package com.nuvio.tv.ui.screens.player
 
 import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.theme.accentBrush
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -34,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 
-private val ROW_HEIGHT = 18.dp
+private val ROW_HEIGHT = 24.dp
 private val ROW_GAP = NuvioTheme.spacing.xxs
 
 /**
@@ -55,7 +54,7 @@ fun ParentalGuideOverlay(
 
     val count = warnings.size
     val totalLineHeight = (ROW_HEIGHT.value * count) + (ROW_GAP.value * (count - 1))
-    val accentBrush = NuvioTheme.palette.accentBrush()
+    val accentBrush = NuvioTheme.colors.accentBrush()
 
     val containerAlpha = remember { Animatable(0f) }
     val lineHeightFraction = remember { Animatable(0f) }
@@ -141,19 +140,23 @@ fun ParentalGuideOverlay(
                 ) {
                     Text(
                         text = warning.label,
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = 15.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = playerOverlayTextStyle
                     )
                     Text(
                         text = " · ",
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.4f),
+                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = playerOverlayTextStyle,
                     )
                     Text(
                         text = warning.severity,
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 15.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontWeight = FontWeight.SemiBold,
+                        style = playerOverlayTextStyle,
                     )
                 }
             }

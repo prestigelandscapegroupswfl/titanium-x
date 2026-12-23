@@ -306,7 +306,7 @@ private fun SliderStepButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val contentAlpha = if (enabled) 1f else 0.4f
-    val flat = isFlatSettingsStyle()
+    val flat = isFlatControlStyle()
 
     Card(
         onClick = { if (enabled) onClick() },

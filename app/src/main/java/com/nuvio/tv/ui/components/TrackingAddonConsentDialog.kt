@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.components.glass.GlassDialogSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
@@ -67,11 +68,7 @@ fun TrackingAddonConsentDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         AmbientDialogEffect(onDismiss)
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundCard)
-        ) {
+        GlassDialogSurface {
             Column(
                 modifier = Modifier
                     .width(560.dp)
@@ -190,7 +187,7 @@ fun TrackingAddonConsentDialog(
                             .onFocusChanged { installFocused = it.isFocused },
                         colors = CardDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundElevated,
-                            focusedContainerColor = if (accepted) NuvioTheme.colors.Secondary else NuvioTheme.colors.BackgroundElevated
+                            focusedContainerColor = if (accepted) NuvioTheme.colors.FocusFill else NuvioTheme.colors.BackgroundElevated
                         ),
                         border = CardDefaults.border(
                             focusedBorder = Border(
@@ -206,7 +203,7 @@ fun TrackingAddonConsentDialog(
                             style = MaterialTheme.typography.titleMedium,
                             color = when {
                                 !accepted -> NuvioTheme.colors.TextTertiary
-                                installFocused -> NuvioTheme.colors.OnSecondary
+                                installFocused -> NuvioTheme.colors.OnFocusFill
                                 else -> NuvioTheme.colors.TextPrimary
                             },
                             modifier = Modifier

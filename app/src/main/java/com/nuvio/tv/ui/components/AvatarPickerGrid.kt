@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.animation.animateColorAsState
@@ -365,7 +366,7 @@ private fun AvatarGridItem(
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current)
                     .data(avatar.imageUrl)
-                    .crossfade(true)
+                    .crossfade(!UiEffects.lightMode.value)
                     .build(),
                 contentDescription = avatar.displayName,
                 modifier = Modifier.fillMaxSize(),

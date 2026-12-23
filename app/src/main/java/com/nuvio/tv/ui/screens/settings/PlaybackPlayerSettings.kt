@@ -6,6 +6,8 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.tv.R
 import com.nuvio.tv.data.local.AutoSkipSegmentType
 import com.nuvio.tv.data.local.InternalPlayerEngine
+import com.nuvio.tv.data.local.PlayerControlButton
+import com.nuvio.tv.data.local.PlayerInfoPanelStyle
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.data.local.PlayerSettings
 
@@ -13,6 +15,7 @@ import com.nuvio.tv.data.local.PlayerSettings
 internal fun PlaybackPlayerSection(
     settings: PlayerSettings,
     releaseDecoderOnBackground: Boolean,
+    playerExitToHome: Boolean,
     onUpdate: PlaybackSettingsUpdate,
     onOpenDialog: (PlaybackDialog) -> Unit
 ) {
@@ -55,6 +58,13 @@ internal fun PlaybackPlayerSection(
             onToggle = { onUpdate { setReleaseDecoderOnBackground(!releaseDecoderOnBackground) } }
         )
     }
+
+    SettingsToggleRow(
+        title = stringResource(R.string.layout_player_exit_to_home),
+        subtitle = stringResource(R.string.layout_player_exit_to_home_sub),
+        checked = playerExitToHome,
+        onToggle = { onUpdate { setPlayerExitToHome(!playerExitToHome) } }
+    )
 
     if (settings.playerPreference != PlayerPreference.INTERNAL) {
         SettingsSectionLabel(text = stringResource(R.string.playback_external_player_label))
@@ -149,7 +159,8 @@ private fun AutoSkipToggle(
 @Composable
 internal fun PlaybackPlayerInterfaceSection(
     settings: PlayerSettings,
-    onUpdate: PlaybackSettingsUpdate
+    onUpdate: PlaybackSettingsUpdate,
+    onOpenDialog: (PlaybackDialog) -> Unit
 ) {
     val internalPlayer = settings.playerPreference != PlayerPreference.EXTERNAL
 
@@ -180,6 +191,13 @@ internal fun PlaybackPlayerInterfaceSection(
         onToggle = { onUpdate { setOsdClockEnabled(!settings.osdClockEnabled) } },
         enabled = internalPlayer
     )
+    SettingsActionRow(
+        title = stringResource(R.string.playback_info_panel),
+        subtitle = stringResource(R.string.playback_info_panel_sub),
+        value = infoPanelStyleLabel(settings.infoPanelStyle),
+        enabled = internalPlayer,
+        onClick = { onOpenDialog(PlaybackDialog.INFO_PANEL) }
+    )
     SettingsToggleRow(
         title = stringResource(R.string.playback_parental_guide),
         subtitle = stringResource(R.string.playback_parental_guide_sub),
@@ -202,7 +220,43 @@ internal fun PlaybackPlayerInterfaceSection(
         onToggle = { onUpdate { setChapterTitleEnabled(!settings.chapterTitleEnabled) } },
         enabled = internalPlayer && settings.exoChaptersEnabled
     )
+    SeekrSettingsRow()
+
+    SettingsSectionLabel(
+        text = stringResource(R.string.playback_player_buttons),
+        description = stringResource(R.string.playback_player_buttons_sub)
+    )
+    PlayerControlButton.entries.forEach { button ->
+        val visible = button !in settings.hiddenPlayerButtons
+        SettingsToggleRow(
+            title = playerButtonLabel(button),
+            subtitle = null,
+            checked = visible,
+            onToggle = { onUpdate { setPlayerButtonVisible(button, !visible) } },
+            enabled = internalPlayer
+        )
+    }
 }
+
+@Composable
+private fun playerButtonLabel(button: PlayerControlButton): String = stringResource(
+    when (button) {
+        PlayerControlButton.NEXT_EPISODE -> R.string.next_episode_label
+        PlayerControlButton.SUBTITLES -> R.string.cd_subtitles
+        PlayerControlButton.AUDIO -> R.string.cd_audio_tracks
+        PlayerControlButton.CHAPTERS -> R.string.player_chapters
+        PlayerControlButton.SOURCES -> R.string.cd_sources
+        PlayerControlButton.DISC_TITLES -> R.string.player_disc_titles
+        PlayerControlButton.EPISODES -> R.string.cd_episodes
+        PlayerControlButton.PARTY -> R.string.party_title
+        PlayerControlButton.SPEED -> R.string.cd_playback_speed
+        PlayerControlButton.ASPECT_RATIO -> R.string.cd_aspect_ratio
+        PlayerControlButton.SWITCH_ENGINE -> R.string.cd_switch_player_engine
+        PlayerControlButton.EXTERNAL_PLAYER -> R.string.cd_open_external_player
+        PlayerControlButton.STREAM_INFO -> R.string.cd_stream_info
+        PlayerControlButton.REPORT_ISSUE -> R.string.player_report_issue
+    }
+)
 
 @Composable
 private fun playerPreferenceLabel(preference: PlayerPreference): String = when (preference) {
@@ -216,6 +270,44 @@ private fun internalEngineLabel(engine: InternalPlayerEngine): String = when (en
     InternalPlayerEngine.EXOPLAYER -> stringResource(R.string.playback_engine_exoplayer)
     InternalPlayerEngine.MVP_PLAYER -> stringResource(R.string.playback_engine_mvplayer)
     InternalPlayerEngine.AUTO -> stringResource(R.string.playback_player_auto)
+}
+
+@Composable
+private fun infoPanelStyleLabel(style: PlayerInfoPanelStyle): String = stringResource(
+    when (style) {
+        PlayerInfoPanelStyle.OFF -> R.string.playback_info_panel_off
+        PlayerInfoPanelStyle.SIMPLE -> R.string.playback_info_panel_simple
+        PlayerInfoPanelStyle.DETAILED -> R.string.playback_info_panel_detailed
+    }
+)
+
+@Composable
+internal fun PlayerInfoPanelDialog(
+    currentStyle: PlayerInfoPanelStyle,
+    onStyleSelected: (PlayerInfoPanelStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    SettingsSingleChoiceDialog(
+        title = stringResource(R.string.playback_info_panel),
+        options = PlayerInfoPanelStyle.entries.map { style ->
+            SettingsPickerOption(
+                style,
+                infoPanelStyleLabel(style),
+                stringResource(
+                    when (style) {
+                        PlayerInfoPanelStyle.OFF -> R.string.playback_info_panel_off_desc
+                        PlayerInfoPanelStyle.SIMPLE -> R.string.playback_info_panel_simple_desc
+                        PlayerInfoPanelStyle.DETAILED -> R.string.playback_info_panel_detailed_desc
+                    }
+                )
+            )
+        },
+        selectedValue = currentStyle,
+        onOptionSelected = onStyleSelected,
+        onDismiss = onDismiss,
+        width = 420.dp,
+        maxHeight = 320.dp
+    )
 }
 
 @Composable

@@ -1,5 +1,7 @@
 package com.nuvio.tv
 
+import com.nuvio.tv.ui.components.brandWordmarkScale
+
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Context
 import android.content.Intent
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,6 +66,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -236,6 +240,8 @@ import kotlinx.coroutines.launch
 
 val LocalSidebarExpanded = compositionLocalOf { false }
 val LocalRootContentInset = compositionLocalOf { 0.dp }
+/** Canlı TV rehberinden yan menüyü açmak için (NuvioPlusIPTV). Sağlayıcısı menü bağlanınca eklenecek. */
+val LocalOpenSidebar = compositionLocalOf<() -> Unit> { {} }
 val LocalContentFocusRequester = compositionLocalOf { FocusRequester.Default }
 
 data class SplashBackground(
@@ -285,7 +291,28 @@ private data class MainUiPrefs(
 )
 
 @AndroidEntryPoint
-open class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOwner {
+
+    // Canlı TV (NuvioPlusIPTV): kumanda tuş eylemleri (kanal yukarı/aşağı vb.) bu yönlendiriciden geçer.
+    @Inject
+    lateinit var remoteControlStore: com.nuvio.tv.remote.RemoteControlStore
+
+    override val remoteInputRouter by lazy {
+        com.nuvio.tv.remote.RemoteInputRouter(
+            configuration = { remoteControlStore.state.value.configuration },
+            // Replay bypasses our override, so an unchanged half of a custom gesture cannot loop.
+            replay = { super.dispatchKeyEvent(it) }
+        )
+    }
+
+    @Inject
+    lateinit var liveTvPreferences: dagger.Lazy<com.nuvio.tv.livetv.data.LiveTvPreferences>
+
+    @Inject
+    lateinit var liveTvPlayerHooks: dagger.Lazy<com.nuvio.tv.livetv.player.LiveTvPlayerHooks>
+
+    @Inject
+    lateinit var xtreamAccountBridge: dagger.Lazy<com.nuvio.tv.livetv.data.XtreamAccountBridge>
 
     @Inject
     lateinit var themeDataStore: ThemeDataStore
@@ -316,6 +343,9 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var profileManager: ProfileManager
+
+    @Inject
+    lateinit var xtreamRepository: com.nuvio.tv.data.iptv.XtreamRepository
 
     @Inject
     lateinit var authManager: AuthManager
@@ -413,6 +443,22 @@ open class MainActivity : ComponentActivity() {
 
         PluginRuntimeHooks.onActivityCreate(this)
 
+        // Canlı TV (NuvioPlusIPTV): yedek kanala geçiş ve kanal başına ses/altyazı kancaları,
+        // modern görünümün ayarları ve "Tam ekranda başla" için açılış sayacı.
+        liveTvPlayerHooks.get()
+        // Ayarlar > IPTV'deki hesaplar Canlı TV listelerine bir kez aktarılır.
+        xtreamAccountBridge.get().start()
+        runCatching {
+            com.nuvio.tv.livetv.ui.ModernLook.detectAvailable(this)
+            com.nuvio.tv.livetv.modern.ModernPrefs.detectLowMemory(this)
+        }
+        if (savedInstanceState == null) com.nuvio.tv.livetv.ui.LiveTvAppOpens.count++
+        lifecycleScope.launch {
+            runCatching {
+                liveTvPreferences.get().settings.collect { com.nuvio.tv.livetv.modern.ModernPrefs.apply(it) }
+            }
+        }
+
         window?.decorView?.post {
             val snapshot = com.nuvio.tv.core.player.DisplayCapabilities.detect(this)
             com.nuvio.tv.core.player.DisplayCapabilities.logSummary(snapshot)
@@ -424,6 +470,10 @@ open class MainActivity : ComponentActivity() {
             intentFlags = intent?.flags ?: 0
         )
         val launchContentId = intent?.getStringExtra("contentId")?.takeIf { isFreshLaunch }
+        // NuvioTV fork (duman testi): `am start ... --es nuvioRoute live_tv` uygulamayı açıp doğrudan
+        // Canlı TV rehberine götürür; test betiği menüde tuşla gezmek zorunda kalmaz. Yalnızca live_tv kabul edilir.
+        var launchRoute: String? = intent?.getStringExtra("nuvioRoute")
+            ?.takeIf { isFreshLaunch && it == Screen.LiveTv.route }
         if (isFreshLaunch && launchContentId == null && animationRes != 0 &&
             intent?.action != Intent.ACTION_VIEW && intent?.data == null
         ) {
@@ -679,10 +729,113 @@ open class MainActivity : ComponentActivity() {
             }
             val discoverLocation = mainUiPrefs.discoverLocation
             val hideCalendar = mainUiPrefs.hideCalendar
+            // Live TV sits in the sidebar only while this profile has an IPTV account.
+            // Canlı TV menüde: Ayarlar > IPTV'de hesap ya da Canlı TV'nin kendi listelerinde bir liste varsa.
+            val liveTvEnabled by remember {
+                kotlinx.coroutines.flow.combine(
+                    xtreamRepository.accounts.map { it.isNotEmpty() },
+                    liveTvPreferences.get().playlists.map { it.isNotEmpty() }
+                ) { accounts, playlists -> accounts || playlists }.distinctUntilChanged()
+            }.collectAsState(initial = xtreamRepository.accounts.value.isNotEmpty())
+            val customAppFontId by key(activeProfileId) {
+                themeDataStore.customFontId
+            }.collectAsState(initial = null)
+            val lightModeEnabled by key(activeProfileId) {
+                layoutPreferenceDataStore.lightModeEnabled
+            }.collectAsState(initial = false)
+            val pageTransitionsEnabled by key(activeProfileId) {
+                layoutPreferenceDataStore.pageTransitionsEnabled
+            }.collectAsState(initial = true)
+            val showClockEnabled by key(activeProfileId) {
+                layoutPreferenceDataStore.showClockEnabled
+            }.collectAsState(initial = true)
+            LaunchedEffect(lightModeEnabled, pageTransitionsEnabled, showClockEnabled) {
+                com.nuvio.tv.ui.theme.UiEffects.update(lightModeEnabled, pageTransitionsEnabled, showClockEnabled)
+            }
+            val artworkChoices by key(activeProfileId) {
+                layoutPreferenceDataStore.artworkChoices
+            }.collectAsState(initial = emptyMap())
+            LaunchedEffect(artworkChoices) {
+                com.nuvio.tv.core.artwork.ArtworkChoices.update(artworkChoices)
+            }
+            val rowSizes by key(activeProfileId) {
+                layoutPreferenceDataStore.rowSizes
+            }.collectAsState(initial = emptyMap())
+            LaunchedEffect(rowSizes) {
+                com.nuvio.tv.core.layout.RowSizes.update(rowSizes)
+            }
+            val homeDescriptionLength by key(activeProfileId) {
+                layoutPreferenceDataStore.homeDescriptionLength
+            }.collectAsState(initial = com.nuvio.tv.core.layout.DescriptionLength.SHORT)
+            val detailDescriptionLength by key(activeProfileId) {
+                layoutPreferenceDataStore.detailDescriptionLength
+            }.collectAsState(initial = com.nuvio.tv.core.layout.DescriptionLength.SHORT)
+            LaunchedEffect(homeDescriptionLength, detailDescriptionLength) {
+                com.nuvio.tv.core.layout.DescriptionLengths.update(homeDescriptionLength, detailDescriptionLength)
+            }
+            val playerExitToHome by key(activeProfileId) {
+                layoutPreferenceDataStore.playerExitToHome
+            }.collectAsState(initial = true)
+            LaunchedEffect(playerExitToHome) {
+                com.nuvio.tv.core.island.StatusIsland.setExitToHome(playerExitToHome)
+            }
+            // Status island: the network as Android sees it, and a short note when the profile changes.
+            val islandContext = LocalContext.current
+            DisposableEffect(islandContext) {
+                val connectivity = islandContext.getSystemService(android.net.ConnectivityManager::class.java)
+                fun hasInternet(): Boolean {
+                    val network = connectivity?.activeNetwork ?: return false
+                    val caps = connectivity.getNetworkCapabilities(network) ?: return false
+                    return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                }
+                com.nuvio.tv.core.island.StatusIsland.setOffline(!hasInternet())
+                val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        com.nuvio.tv.core.island.StatusIsland.setOffline(false)
+                    }
+                    override fun onLost(network: android.net.Network) {
+                        com.nuvio.tv.core.island.StatusIsland.setOffline(!hasInternet())
+                    }
+                }
+                runCatching { connectivity?.registerDefaultNetworkCallback(callback) }
+                onDispose { runCatching { connectivity?.unregisterNetworkCallback(callback) } }
+            }
+            var islandLastProfileId by remember { mutableStateOf<Int?>(null) }
+            LaunchedEffect(activeProfileId) {
+                val previous = islandLastProfileId
+                islandLastProfileId = activeProfileId
+                if (previous != null && previous != activeProfileId) {
+                    val name = profileManager.profiles.value.firstOrNull { it.id == activeProfileId }?.name
+                    com.nuvio.tv.core.island.StatusIsland.flash(
+                        com.nuvio.tv.core.island.StatusIsland.Notice.PROFILE_SWITCHED,
+                        text = name,
+                        durationMs = 3_000L
+                    )
+                }
+            }
+            LaunchedEffect(Unit) {
+                com.nuvio.tv.core.layout.RowSizes.writer = { rowKey, size ->
+                    layoutPreferenceDataStore.setRowSize(rowKey, size)
+                }
+            }
+            val accentTheme = mainUiPrefs.theme == com.nuvio.tv.domain.model.AppTheme.ACCENT
+            LaunchedEffect(accentTheme) {
+                // Following the artwork's colour is the "Accent" theme alone now (the separate
+                // poster-accent switch is gone): it keeps the last colour on screens without artwork.
+                com.nuvio.tv.ui.theme.PosterAccentController.setEnabled(accentTheme)
+                com.nuvio.tv.ui.theme.PosterAccentController.setSticky(accentTheme)
+            }
+            val accentLogoFirst by key(activeProfileId) {
+                layoutPreferenceDataStore.accentLogoFirst
+            }.collectAsState(initial = true)
+            LaunchedEffect(accentLogoFirst) {
+                com.nuvio.tv.ui.theme.PosterAccentController.setLogoFirst(accentLogoFirst)
+            }
 
             NuvioTheme(
                 appTheme = mainUiPrefs.theme,
                 customThemeColors = mainUiPrefs.customThemeColors,
+                customFontId = customAppFontId,
                 appFont = mainUiPrefs.font,
                 amoledMode = mainUiPrefs.amoledMode,
                 amoledSurfacesMode = mainUiPrefs.amoledSurfacesMode,
@@ -1176,6 +1329,24 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // NuvioTV fork (duman testi): nuvioRoute=live_tv ile açılınca, Ana sayfa gelir gelmez Canlı TV'ye geç
+                    // (profil seçimi ve açılış ekranı bittikten sonra). Bir kez çalışır.
+                    LaunchedEffect(liveTvEnabled, currentRoute) {
+                        if (launchRoute != null && liveTvEnabled && currentRoute == Screen.Home.route) {
+                            launchRoute = null
+                            navController.navigate(Screen.LiveTv.route) { launchSingleTop = true }
+                        }
+                    }
+
+                    LaunchedEffect(liveTvEnabled, currentRoute) {
+                        if (!liveTvEnabled && currentRoute == Screen.LiveTv.route) {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(navController.graph.startDestinationId) { saveState = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+
                     LaunchedEffect(hideCalendar, currentRoute) {
                         if (hideCalendar && currentRoute == Screen.Calendar.route) {
                             navController.navigate(Screen.Home.route) {
@@ -1185,11 +1356,13 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val rootRoutes = remember(discoverLocation, hideCalendar) {
+                    val rootRoutes = remember(discoverLocation, hideCalendar, liveTvEnabled) {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
+                            // Canlı TV (NuvioPlusIPTV): menünün sayfalarından biri; tam ekranda menü çekilir.
+                            if (liveTvEnabled) add(Screen.LiveTv.route)
                             if (!hideCalendar) {
                                 add(Screen.Calendar.route)
                             }
@@ -1206,6 +1379,7 @@ open class MainActivity : ComponentActivity() {
                     val strNavLibrary = stringResource(R.string.nav_library)
                     val strNavCalendar = stringResource(R.string.nav_calendar)
                     val strNavSettings = stringResource(R.string.nav_settings)
+                    val strNavLiveTv = stringResource(R.string.nav_live_tv)
                     val drawerItems = remember(
                         strNavHome,
                         strNavDiscover,
@@ -1214,7 +1388,9 @@ open class MainActivity : ComponentActivity() {
                         strNavCalendar,
                         strNavSettings,
                         discoverLocation,
-                        hideCalendar
+                        hideCalendar,
+                        liveTvEnabled,
+                        strNavLiveTv
                     ) {
                         buildList {
                             add(
@@ -1247,6 +1423,15 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
+                            if (liveTvEnabled) {
+                                add(
+                                    DrawerItem(
+                                        route = Screen.LiveTv.route,
+                                        label = strNavLiveTv,
+                                        icon = Icons.Default.LiveTv
+                                    )
+                                )
+                            }
                             if (!hideCalendar) {
                                 add(
                                     DrawerItem(
@@ -1338,7 +1523,7 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileName = activeProfile?.name ?: "",
                                         activeProfileColorHex = activeProfile?.avatarColorHex ?: "#1E88E5",
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
-                                        showProfileSelector = profiles.size > 1,
+                                        showProfileSelector = profiles.isNotEmpty(),
                                         onSwitchProfile = handleSwitchProfile,
                                         onNavigate = { optimisticRoute = it },
                                         onExitApp = handleExitApp
@@ -1394,6 +1579,9 @@ open class MainActivity : ComponentActivity() {
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
+                                    // NuvioTV fork: Canlı TV'de (rehber ve tam ekran) kanal oynarken ortam modu açılmaz.
+                                    currentRoute != Screen.LiveTv.route &&
+                                    currentRoute != Screen.LiveTvPlayer.route &&
                                     autoNextOverlay == null &&
                                     !isTrailerPlaying,
                                 onShown = { trailerPlayerPool.stop() }
@@ -1529,6 +1717,9 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            com.nuvio.tv.livetv.data.BackgroundWork.noteRemoteInput(android.os.SystemClock.uptimeMillis())
+        }
         if (ambientIdleController.consumeKeyEvent(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (longPressBackHeld.value) {
@@ -1545,7 +1736,13 @@ open class MainActivity : ComponentActivity() {
             }
             return true
         }
+        if (remoteInputRouter.dispatch(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (!hasFocus) remoteInputRouter.cancelPending()
+        super.onWindowFocusChanged(hasFocus)
     }
 
     override fun onStart() {
@@ -1618,7 +1815,10 @@ private fun LegacySidebarScaffold(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val showSidebar = currentRoute in rootRoutes
+    // Canlı TV: tam ekran rehberin içinde oluyor (büyüyen tek görüntü), menü o sırada çekilir.
+    val liveTvFullscreen by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
+    val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen &&
+        !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
     val legacySidebarPresence by animateFloatAsState(
         targetValue = if (showSidebar) 1f else 0f,
         animationSpec = tween(
@@ -1717,7 +1917,7 @@ private fun LegacySidebarScaffold(
                             val closeKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
                             if (keyEvent.key == closeKey && keyEvent.type == KeyEventType.KeyDown) {
                                 drawerState.setValue(DrawerValue.Closed)
-                                pendingContentFocusTransfer = false
+                                pendingContentFocusTransfer = true
                                 true
                             } else {
                                 false
@@ -1788,7 +1988,7 @@ private fun LegacySidebarScaffold(
                                     contentDescription = stringResource(R.string.app_name),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(42.dp)
+                                        .height(42.dp * brandWordmarkScale())
                                 )
                             }
                         }
@@ -1857,6 +2057,8 @@ private fun LegacySidebarScaffold(
                             showSidebar &&
                             drawerState.currentValue == DrawerValue.Closed &&
                             currentRoute in rootRoutes &&
+                            // Canlı TV: rehberde basılı Geri tam ekrana döner.
+                            currentRoute != Screen.LiveTv.route &&
                             keyEvent.nativeKeyEvent.isLongPress
                         ) {
                             if (!longPressBackHeld.value) {
@@ -1896,7 +2098,11 @@ private fun LegacySidebarScaffold(
             CompositionLocalProvider(
                 LocalSidebarExpanded provides (drawerState.currentValue == DrawerValue.Open),
                 LocalRootContentInset provides rootContentInset,
-                LocalContentFocusRequester provides contentFocusRequester
+                LocalContentFocusRequester provides contentFocusRequester,
+                LocalOpenSidebar provides {
+                    pendingSidebarFocusRequest = true
+                    drawerState.setValue(DrawerValue.Open)
+                }
             ) {
                 NuvioNavHost(
                     navController = navController,
@@ -2060,7 +2266,10 @@ private fun ModernSidebarScaffold(
     onNavigate: (String) -> Unit,
     onExitApp: () -> Unit
 ) {
-    val showSidebar = currentRoute in rootRoutes
+    // Canlı TV: tam ekran rehberin içinde oluyor (büyüyen tek görüntü), menü o sırada çekilir.
+    val liveTvFullscreen by com.nuvio.tv.livetv.ui.LiveTvFullscreen.active.collectAsState()
+    val showSidebar = currentRoute in rootRoutes && !liveTvFullscreen &&
+        !com.nuvio.tv.livetv.ui.LiveTvFullscreen.pending
     val sidebarTokens = NuvioComponents.tokens.sidebar
     val collapsedSidebarWidth = if (sidebarCollapsed) NuvioTheme.spacing.none else sidebarTokens.collapsedWidth
     val openSidebarWidth = sidebarTokens.expandedWidth
@@ -2083,7 +2292,9 @@ private fun ModernSidebarScaffold(
     val keepSidebarFocusDuringCollapse =
         isSidebarExpanded || sidebarCollapsePending || pendingContentFocusTransfer
     val hasSidebarProfileItem = showProfileSelector && activeProfileName.isNotEmpty()
-    val sidebarTopBoundaryIndex = if (hasSidebarProfileItem) drawerItems.size else 0
+    // The profile sits under the menu now (Nuvio Legacy), so the first page is the top edge.
+    val sidebarTopBoundaryIndex = 0
+    val sidebarProfileFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(showSidebar) {
         if (!showSidebar) {
@@ -2269,6 +2480,8 @@ private fun ModernSidebarScaffold(
                             !isSidebarExpanded &&
                             !sidebarCollapsePending &&
                             currentRoute in rootRoutes &&
+                            // Canlı TV: rehberde basılı Geri tam ekrana döner.
+                            currentRoute != Screen.LiveTv.route &&
                             keyEvent.nativeKeyEvent.isLongPress
                         ) {
                             if (!longPressBackHeld.value) {
@@ -2328,7 +2541,12 @@ private fun ModernSidebarScaffold(
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides isSidebarExpanded,
-                LocalContentFocusRequester provides contentFocusRequester
+                LocalContentFocusRequester provides contentFocusRequester,
+                LocalOpenSidebar provides {
+                    isSidebarExpanded = true
+                    sidebarCollapsePending = false
+                    pendingSidebarFocusRequest = true
+                }
             ) {
                 NuvioNavHost(
                     navController = navController,
@@ -2368,6 +2586,11 @@ private fun ModernSidebarScaffold(
                             Key.DirectionUp -> {
                                 if (focusedDrawerIndex == sidebarTopBoundaryIndex) {
                                     true
+                                } else if (focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem) {
+                                    drawerItems.lastOrNull()?.route?.let { route ->
+                                        drawerItemFocusRequesters[route]?.requestFocus()
+                                    }
+                                    true
                                 } else {
                                     // Move focus within the sidebar; consume unconditionally
                                     // so focus never escapes into the content behind.
@@ -2378,15 +2601,13 @@ private fun ModernSidebarScaffold(
 
                             Key.DirectionDown -> {
                                 if (focusedDrawerIndex == drawerItems.lastIndex) {
-                                    // Already at the bottom drawer item — stay put.
+                                    // Last page → the profile under the divider, if there is one.
+                                    if (hasSidebarProfileItem) {
+                                        runCatching { sidebarProfileFocusRequester.requestFocus() }
+                                    }
                                     true
                                 } else if (focusedDrawerIndex == drawerItems.size && hasSidebarProfileItem) {
-                                    // Profile → first drawer item: skip moveFocus (the
-                                    // Spacer gap causes it to land in content) and
-                                    // request the first drawer item directly.
-                                    drawerItems.firstOrNull()?.route?.let { route ->
-                                        drawerItemFocusRequesters[route]?.requestFocus()
-                                    }
+                                    // The profile is the bottom edge.
                                     true
                                 } else {
                                     focusManager.moveFocus(FocusDirection.Down)
@@ -2397,7 +2618,9 @@ private fun ModernSidebarScaffold(
                             Key.DirectionRight, Key.DirectionLeft -> {
                                 val collapseKey = if (isRtl) Key.DirectionLeft else Key.DirectionRight
                                 if (keyEvent.key == collapseKey) {
-                                    pendingContentFocusTransfer = false
+                                    // Hand focus to the page's own restorer. Left to itself it fell to
+                                    // the first focusable on screen, the status island at the top right.
+                                    pendingContentFocusTransfer = true
                                     sidebarCollapsePending = true
                                     true
                                 } else {
@@ -2439,7 +2662,8 @@ private fun ModernSidebarScaffold(
                         activeProfileColorHex = activeProfileColorHex,
                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                         showProfileSelector = showProfileSelector,
-                        onSwitchProfile = onSwitchProfile
+                        onSwitchProfile = onSwitchProfile,
+                        profileFocusRequester = sidebarProfileFocusRequester
                     )
                 }
             }

@@ -92,4 +92,36 @@ class ProviderCredentialModelsTest {
 
         assertEquals("", local.mergeRemote(remote).values.single().value)
     }
+
+    private fun tmdbSnapshot(key: String) = ProviderCredentialSnapshot(
+        profileId = 1,
+        values = listOf(
+            ProviderCredentialValue("tmdb", "api_key", key),
+            ProviderCredentialValue("mdblist", "api_key", "")
+        )
+    )
+
+    @Test
+    fun `tmdb key never set here is not written over the account's`() {
+        val sent = tmdbSnapshot("").withoutUnsetTmdbKey(baseline = tmdbSnapshot(""))
+        assertEquals(listOf("mdblist"), sent.values.map { it.provider })
+    }
+
+    @Test
+    fun `tmdb key set or cleared here is sent`() {
+        assertEquals(2, tmdbSnapshot("own").withoutUnsetTmdbKey().values.size)
+        val cleared = tmdbSnapshot("").withoutUnsetTmdbKey(baseline = tmdbSnapshot("own"))
+        assertEquals("", cleared.values.first { it.provider == "tmdb" }.value)
+    }
+
+    @Test
+    fun `account's tmdb key reaches a tv without one`() {
+        val rows = listOf(
+            SupabaseProviderCredential(
+                provider = "tmdb",
+                credentialJson = buildJsonObject { put("api_key", "from-phone") }
+            )
+        )
+        assertEquals("from-phone", tmdbSnapshot("").mergeRemote(rows).values.first().value)
+    }
 }

@@ -29,8 +29,10 @@ import com.nuvio.tv.ui.util.asStable
 internal val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 internal const val MODERN_HERO_TEXT_WIDTH_FRACTION = 0.42f
 internal const val MODERN_HERO_MEDIA_WIDTH_FRACTION = 0.72f
-internal const val MODERN_TRAILER_OVERSCAN_ZOOM = 1.35f
+internal const val MODERN_TRAILER_OVERSCAN_ZOOM = 1.05f
 internal const val MODERN_HERO_FOCUS_DEBOUNCE_MS = 450L
+/** Collection cards of a row next to the focused one whose hero art is warmed (disk only). */
+internal const val COLLECTION_HERO_PREFETCH_ROW_ITEMS = 8
 internal val MODERN_ROW_HEADER_FOCUS_INSET = 40.dp
 internal const val MODERN_CONTINUE_WATCHING_ROW_KEY = "continue_watching"
 internal const val MODERN_UPCOMING_ROW_KEY = "upcoming_section"
@@ -68,7 +70,11 @@ data class HeroPreview(
      *  even after navigation away and back. */
     val frozenBackdropUrl: String? = null,
     /** Same idea for the logo URL. */
-    val frozenLogoUrl: String? = null
+    val frozenLogoUrl: String? = null,
+    /** The show's network logo, written before the genre. */
+    val networkLogo: String? = null,
+    /** The logo is a streaming service's app icon (movies): drawn in colour, not as a white mark. */
+    val networkLogoIsIcon: Boolean = false
 )
 
 @Immutable
@@ -127,8 +133,17 @@ data class HeroCarouselRow(
     val apiType: String? = null,
     val supportsSkip: Boolean = false,
     val hasMore: Boolean = false,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    /** Orientation chosen for this row; null follows the global landscape setting. */
+    val useLandscapePosters: Boolean? = null,
+    /** Rank numbers (Top 25) or a timeline drawn around this row's cards. */
+    val decoration: com.nuvio.tv.domain.model.HomeRowDecoration = com.nuvio.tv.domain.model.HomeRowDecoration.NONE,
+    /** The row is cut at [MODERN_ROW_ITEM_LIMIT] and ends with a "Show all" card that opens the catalog in full. */
+    val showAllCard: Boolean = false
 )
+
+/** Most cards a home catalog row shows before its "Show all" card. */
+internal const val MODERN_ROW_ITEM_LIMIT = 12
 
 @Immutable
 data class CarouselRowLookups(
@@ -225,6 +240,7 @@ internal fun resolveHeroSceneState(
 internal data class ModernCatalogRowBuildCacheEntry(
     val source: CatalogRow,
     val useLandscapePosters: Boolean,
+    val decoration: com.nuvio.tv.domain.model.HomeRowDecoration = com.nuvio.tv.domain.model.HomeRowDecoration.NONE,
     val showCatalogTypeSuffix: Boolean,
     val showImdbRatings: Boolean,
     val localeTag: String,
@@ -233,7 +249,8 @@ internal data class ModernCatalogRowBuildCacheEntry(
 
 internal data class ModernCollectionRowBuildCacheEntry(
     val source: Collection,
-    val mappedRow: HeroCarouselRow
+    val mappedRow: HeroCarouselRow,
+    val style: com.nuvio.tv.domain.model.HomeRowStyle? = null
 )
 @Stable
 class ModernCarouselRowBuildCache {
@@ -409,7 +426,7 @@ internal fun buildContinueWatchingItem(
             }
             val episodeTitle = item.progress.episodeTitle?.takeIf { it.isNotBlank() }?.localizeEpisodeTitle(context)
             val episodeLabel = when {
-                isSeries && episodeCode != null && episodeTitle != null -> "$episodeCode · $episodeTitle"
+                isSeries && episodeCode != null && episodeTitle != null -> "$episodeCode - $episodeTitle"
                 isSeries && episodeCode != null -> episodeCode
                 isSeries && episodeTitle != null -> episodeTitle
                 else -> localizedContentType(context, item.progress.contentType)
@@ -443,7 +460,7 @@ internal fun buildContinueWatchingItem(
                 item.info.episode
             )
             val episodeTitle = item.info.episodeTitle?.takeIf { it.isNotBlank() }?.localizeEpisodeTitle(context)
-            val episodeLabel = if (episodeTitle != null) "$episodeCode · $episodeTitle" else episodeCode
+            val episodeLabel = if (episodeTitle != null) "$episodeCode - $episodeTitle" else episodeCode
             HeroPreview(
                 title = item.info.name,
                 logo = item.info.logo,

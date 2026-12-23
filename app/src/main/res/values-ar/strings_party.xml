@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">محاولات كثيرة جدًا. حاول مجددًا بعد بضع دقائق.</string>
     <string name="party_error_network">تعذّر الوصول إلى المشاهدة الجماعية. تحقق من اتصالك.</string>
     <string name="party_source">مصدر المشاهدة الجماعية</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">أنا فقط أتحكم في التشغيل</string>
     <string name="party_host_only_description">ما زال بإمكان الآخرين إيقاف التشغيل أو إرجاعه لأنفسهم.</string>
     <string name="party_host_only_note">يمكن للمضيف فقط التحكم في التشغيل</string>

@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -12,12 +13,14 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
+import android.util.Base64
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
 import android.view.animation.PathInterpolator
 import androidx.annotation.ColorInt
 import androidx.annotation.RawRes
+import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import kotlinx.coroutines.CompletableDeferred
@@ -90,6 +93,7 @@ internal class LaunchAnimationPlayer(
                 prepared.complete(null)
                 return
             }
+            decodeLaunchAnimationImages(composition)
             val lottie = LottieDrawable().apply {
                 setComposition(composition)
                 setBounds(0, 0, sizePx, sizePx)
@@ -265,5 +269,26 @@ internal class LaunchAnimationPlayer(
         val RevealEasing = PathInterpolator(0.42f, 0f, 0.58f, 1f)
         val SpinnerEasing = PathInterpolator(0.333f, 0f, 0.667f, 1f)
         val SpinnerFadeEasing = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+    }
+}
+
+/**
+ * NuvioTV fork: the Alpha splash (release/res/raw/splash*.json) carries its marks as base64 PNG image
+ * layers. Lottie only decodes those when the drawable has a View callback, which the splash drawables
+ * (surface and window) lack, so they are decoded here at their asset size (Lottie draws an asset's bitmap first).
+ */
+internal fun decodeLaunchAnimationImages(composition: LottieComposition) {
+    for (asset in composition.images.values) {
+        if (asset.bitmap != null) continue
+        val data = asset.fileName.takeIf { it.startsWith("data:") } ?: continue
+        val comma = data.indexOf("base64,").takeIf { it >= 0 } ?: continue
+        val bytes = Base64.decode(data.substring(comma + 7), Base64.DEFAULT)
+        val options = BitmapFactory.Options().apply { inScaled = false }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: continue
+        asset.bitmap = if (bitmap.width == asset.width && bitmap.height == asset.height) {
+            bitmap
+        } else {
+            Bitmap.createScaledBitmap(bitmap, asset.width, asset.height, true)
+        }
     }
 }

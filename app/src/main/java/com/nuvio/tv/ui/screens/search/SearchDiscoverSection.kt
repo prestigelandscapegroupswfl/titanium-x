@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.screens.search
 
+import androidx.compose.foundation.border
+import com.nuvio.tv.ui.components.glass.OverlayGlass
+import com.nuvio.tv.ui.components.glass.GlassShape
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -67,7 +70,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -81,6 +84,7 @@ import com.nuvio.tv.ui.components.GridContentCard
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.components.PosterGridPlaceholder
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.ui.util.dpadVerticalFastScroll
@@ -227,14 +231,14 @@ internal fun DiscoverSection(
 
         when {
             uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 28.dp, bottom = 28.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    LoadingIndicator()
-                }
+                PosterGridPlaceholder(
+                    // Discover cards are always 2:3, as in DiscoverGrid.
+                    posterCardStyle = posterCardStyle.copy(height = if (com.nuvio.tv.ui.components.LocalLandscapePosterMode.current) posterCardStyle.height else posterCardStyle.width * 1.5f),
+                    contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
+                    horizontalSpacing = 10.dp,
+                    verticalSpacing = NuvioTheme.spacing.lg,
+                    showLabel = true
+                )
             }
 
             uiState.discoverResults.isNotEmpty() -> {
@@ -410,23 +414,22 @@ private fun DiscoverDropdownPicker(
             modifier = Modifier
                 .width(with(LocalDensity.current) { anchorSize.width.toDp() })
                 .heightIn(max = 320.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            shape = GlassShape,
+            containerColor = OverlayGlass,
             tonalElevation = NuvioTheme.spacing.none,
             shadowElevation = NuvioTheme.spacing.sm,
-            border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border)
+            border = BorderStroke(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.10f))
         ) {
             options.forEach { option ->
                 val isSelected = option.value == selectedValue
                 val isOptionFocused = option.value == focusedOptionValue
                 val itemTextColor = when {
-                    isOptionFocused -> NuvioTheme.colors.OnSecondary
                     isSelected -> NuvioTheme.colors.TextPrimary
                     else -> NuvioTheme.colors.TextPrimary
                 }
                 val itemBackgroundColor = when {
-                    isOptionFocused -> NuvioTheme.colors.Secondary
                     isSelected -> NuvioTheme.colors.FocusBackground
+                    isOptionFocused -> NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
                     else -> Color.Transparent
                 }
 
@@ -444,7 +447,12 @@ private fun DiscoverDropdownPicker(
                         .padding(horizontal = 6.dp, vertical = NuvioTheme.spacing.xxs)
                         .background(
                             color = itemBackgroundColor,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = GlassShape
+                        )
+                        .border(
+                            1.5.dp,
+                            if (isOptionFocused) NuvioTheme.colors.Secondary else Color.Transparent,
+                            GlassShape
                         )
                         .onFocusChanged { state ->
                             val hasFocus = state.isFocused || state.hasFocus

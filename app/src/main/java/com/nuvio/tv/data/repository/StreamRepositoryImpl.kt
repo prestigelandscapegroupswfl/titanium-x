@@ -71,10 +71,15 @@ class StreamRepositoryImpl @Inject constructor(
     private val localDebridAvailabilityService: LocalDebridAvailabilityService,
     private val usenetSourceSettings: UsenetSourceSettings,
     private val builtInUsenetService: BuiltInUsenetService,
-    private val serverStreams: ServerStreams
+    private val serverStreams: ServerStreams,
+    // Null in tests that build the repository by hand.
+    private val xtreamVod: com.nuvio.tv.data.iptv.XtreamVodRepository? = null
 ) : StreamRepository {
     private val streamSearchSessions = StreamSearchSessionCache()
     private val localPluginSearchPaused = MutableStateFlow(false)
+
+    override fun sourceLabel(addonName: String?, url: String?): String? =
+        url?.let { xtreamVod?.accountLabel(it) } ?: addonName
 
     override fun setLocalPluginSearchPaused(paused: Boolean) {
         localPluginSearchPaused.value = paused
@@ -108,6 +113,26 @@ class StreamRepositoryImpl @Inject constructor(
     )
 
     override fun getStreamsFromAllAddons(
+        type: String,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+        forceRefresh: Boolean,
+        priorityBingeGroup: String?,
+        preferredPluginOnly: Boolean,
+        continuePluginOnly: Boolean,
+        contentId: String?
+    ): Flow<NetworkResult<List<AddonStreams>>> {
+        val addonStreams = addonStreamsFlow(
+            type, videoId, season, episode, forceRefresh, priorityBingeGroup,
+            preferredPluginOnly, continuePluginOnly, contentId
+        )
+        // IPTV fork: the Xtream logins' copy of the movie or episode, as a group of its own.
+        if (preferredPluginOnly || continuePluginOnly || serverStreams.isNativeRequest(videoId)) return addonStreams
+        return xtreamVod?.withProviderCopies(addonStreams, type, videoId, season, episode) ?: addonStreams
+    }
+
+    private fun addonStreamsFlow(
         type: String,
         videoId: String,
         season: Int?,

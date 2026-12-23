@@ -47,6 +47,9 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.CalendarViewMode
 import com.nuvio.tv.ui.screens.home.NextUpInfo
 import com.nuvio.tv.ui.theme.NuvioMotion
+import com.nuvio.tv.ui.components.FocusedArtwork
+import com.nuvio.tv.ui.components.FocusedArtworkAccent
+import com.nuvio.tv.ui.components.ambientAccentGlow
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
@@ -63,10 +66,17 @@ fun CalendarScreen(
 
     BackHandler(enabled = contentHasFocus) { runCatching { switcherRequester.requestFocus() } }
 
+    val focusedArtwork = remember { FocusedArtwork() }
+    FocusedArtworkAccent(focusedArtwork)
+    val onInfoFocused: (NextUpInfo) -> Unit = remember(focusedArtwork) {
+        { info -> focusedArtwork.focus(info.contentId, info.poster ?: info.backdrop, info.logo) }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioTheme.colors.Background)
+            .ambientAccentGlow()
             .padding(top = NuvioTheme.spacing.xl)
     ) {
         CalendarHeader(
@@ -94,12 +104,14 @@ fun CalendarScreen(
                     state = uiState,
                     autoFocus = autoFocusPending,
                     onAutoFocused = { autoFocusPending = false },
+                    onInfoFocused = onInfoFocused,
                     onEpisodeClick = onEpisodeClick
                 )
                 CalendarViewMode.AGENDA -> CalendarAgendaView(
                     state = uiState,
                     autoFocus = autoFocusPending,
                     onAutoFocused = { autoFocusPending = false },
+                    onInfoFocused = onInfoFocused,
                     onEpisodeClick = onEpisodeClick
                 )
             }

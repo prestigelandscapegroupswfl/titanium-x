@@ -150,7 +150,7 @@
     <string name="hero_director">Режиссер: %1$s</string>
     <string name="hero_writer">Сценарист: %1$s</string>
     <string name="hero_play">Смотреть</string>
-    <string name="hero_play_episode">Смотреть С%1$d, Э%2$d</string>
+    <string name="hero_play_episode">Смотреть С%1$d · Э%2$d</string>
     <string name="hero_add_to_library">Добавить в библиотеку</string>
     <string name="hero_remove_from_library">Удалить из библиотеки</string>
     <string name="hero_mark_watched">Отметить как просмотренное</string>
@@ -194,9 +194,9 @@
     <!-- MetaDetailsScreen -->
     <string name="detail_btn_play">Смотреть</string>
     <string name="detail_btn_resume">Продолжить</string>
-    <string name="detail_btn_play_episode">Смотреть С%1$dЭ%2$d</string>
-    <string name="detail_btn_resume_episode">Продолжить С%1$dЭ%2$d</string>
-    <string name="detail_btn_next_episode">Следующий С%1$dЭ%2$d</string>
+    <string name="detail_btn_play_episode">Смотреть С%1$d · Э%2$d</string>
+    <string name="detail_btn_resume_episode">Продолжить С%1$d · Э%2$d</string>
+    <string name="detail_btn_next_episode">Следующий С%1$d · Э%2$d</string>
     <string name="detail_tab_cast">Создатели и актеры</string>
     <string name="cast_role_creator">Создатель</string>
     <string name="cast_role_director">Режиссер</string>
@@ -1614,7 +1614,7 @@
     <string name="plugin_version">Версия %1$s</string>
 
     <!-- Stream screen -->
-    <string name="stream_episode_label">С%1$d Э%2$d</string>
+    <string name="stream_episode_label">С%1$d · Э%2$d</string>
 
     <!-- Episode ratings -->
     <string name="ratings_season_label">С%1$d</string>
@@ -1790,7 +1790,7 @@
     <string name="episodes_open_comments">Открыть комментарии к эпизоду</string>
     <string name="detail_all_previous_seasons_watched">Все предыдущие сезоны уже просмотрены</string>
     <string name="detail_tab_trailer">Трейлер</string>
-    <string name="detail_comments_subtitle_episode">Отзывы из Trakt для С%1$dЭ%2$d</string>
+    <string name="detail_comments_subtitle_episode">Отзывы из Trakt для С%1$d · Э%2$d</string>
     <string name="detail_comments_mode_show">Шоу</string>
     <string name="detail_comments_mode_episode">Эпизод</string>
     <string name="detail_comments_mode_episode_change">Изменить эпизод (%1$s)</string>
@@ -2343,7 +2343,7 @@
     <string name="subtitle_timing_press_back_cancel">Нажмите Назад для отмены</string>
     <string name="subtitle_timing_captured_at">Захвачено в %1$s</string>
     <string name="subtitle_timing_capturing">Захват…</string>
-    <string name="season_episode_format">С%1$d Э%2$d</string>
+    <string name="season_episode_format">С%1$d · Э%2$d</string>
     <string name="stream_info_player_engine">Движок плеера</string>
     <string name="audio_delay_label">Задержка аудио</string>
     <string name="audio_delay_range">Диапазон: от %1$.2fс до %2$.2fс</string>

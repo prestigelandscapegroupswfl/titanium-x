@@ -876,7 +876,7 @@ private fun SectionDivider(
     ) {
         Text(
             text = catalogName,
-            style = MaterialTheme.typography.headlineMedium.copy(
+            style = MaterialTheme.typography.titleLarge.copy(
                 textDirection = catalogName.contentTextDirection()
             ),
             color = NuvioTheme.colors.TextPrimary
@@ -1064,7 +1064,8 @@ private fun GridCollectionFolderCard(
                 .nuvioCardDepth(
                     shape = cardShape,
                     surface = CardDepthSurface.POSTERS,
-                    style = cardDepthStyle
+                    style = cardDepthStyle,
+                    focused = isFocused
                 )
         ) {
             if (coverRequest != null) {
@@ -1083,7 +1084,7 @@ private fun GridCollectionFolderCard(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = folder.title.take(2).uppercase(),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge,
                         color = NuvioTheme.colors.TextSecondary
                     )
                 }

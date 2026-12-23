@@ -67,6 +67,11 @@ class TrailerService(
     // The height is part of the key so toggling 4K trailers takes effect without a restart.
     private val cache = ConcurrentHashMap<String, TrailerPlaybackSource>()
     private val NEGATIVE_CACHE = TrailerPlaybackSource(videoUrl = "")
+
+    init {
+        // "No trailer" may only have meant that there was no TMDB key.
+        com.nuvio.tv.core.tmdb.TmdbApiKey.onChange { cache.clear() }
+    }
     // Time-bound cache: youtubeVideoId -> resolved playback source (success-only)
     private val youtubeSourceCache = ConcurrentHashMap<String, CachedTrailerPlaybackSource>()
     // Extractions running right now, by the same key as youtubeSourceCache

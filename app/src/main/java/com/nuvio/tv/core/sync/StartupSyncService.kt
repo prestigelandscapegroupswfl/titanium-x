@@ -551,6 +551,19 @@ class StartupSyncService @Inject constructor(
         force: Boolean,
         includeProfileSettings: Boolean
     ): Result<Unit> {
+        com.nuvio.tv.core.island.StatusIsland.beginSync()
+        try {
+            return pullRemoteDataInner(userId, force, includeProfileSettings)
+        } finally {
+            com.nuvio.tv.core.island.StatusIsland.endSync()
+        }
+    }
+
+    private suspend fun pullRemoteDataInner(
+        userId: String,
+        force: Boolean,
+        includeProfileSettings: Boolean
+    ): Result<Unit> {
         try {
             val profileId = profileManager.activeProfileId.value
             val syncState = startupSyncPreferences.getState(profileId)

@@ -187,6 +187,7 @@ class HomeEnrichmentRepositoryBoundaryTest {
             metaRepository = metaRepository,
             collectionsDataStore = mockk(relaxed = true),
             layoutPreferenceDataStore = mockk(relaxed = true),
+            trailerSettingsDataStore = mockk(relaxed = true),
             playerSettingsDataStore = mockk(relaxed = true),
             tmdbSettingsDataStore = mockk(relaxed = true),
             mdbListSettingsDataStore = mockk(relaxed = true),

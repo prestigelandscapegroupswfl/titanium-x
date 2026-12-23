@@ -45,6 +45,20 @@ class SubtitleFontsViewModel @Inject constructor(
     private val mutableImportState = MutableStateFlow(SubtitleFontImportState())
     val importState: StateFlow<SubtitleFontImportState> = mutableImportState.asStateFlow()
     private var server: SubtitleFontUploadServer? = null
+    // Subtitles pick an imported font right away; the app font picker decides itself.
+    private var applyImportToSubtitles = true
+    private val mutableLastImported = MutableStateFlow<SubtitleFont?>(null)
+    /** Font uploaded by the current import, for pickers that choose it themselves. */
+    val lastImported: StateFlow<SubtitleFont?> = mutableLastImported.asStateFlow()
+
+    fun consumeLastImported() {
+        mutableLastImported.value = null
+    }
+
+    /** Removes an imported font without touching the subtitle choice. */
+    fun removeFont(font: SubtitleFont) {
+        viewModelScope.launch { withContext(Dispatchers.IO) { store.remove(font.id) } }
+    }
 
     fun remove(font: SubtitleFont, selectedFontId: String) {
         viewModelScope.launch {
@@ -53,7 +67,11 @@ class SubtitleFontsViewModel @Inject constructor(
         }
     }
 
-    fun startImport() {
+    fun startImport() = startImport(applyToSubtitles = true)
+
+    fun startImport(applyToSubtitles: Boolean) {
+        applyImportToSubtitles = applyToSubtitles
+        mutableLastImported.value = null
         stopServer()
         val ip = DeviceIpAddress.get(context)
         if (ip == null) {
@@ -86,7 +104,8 @@ class SubtitleFontsViewModel @Inject constructor(
     private fun importUploadedFont(fileName: String, bytes: ByteArray): Boolean {
         val font = runCatching { store.import(fileName, bytes) }.getOrNull() ?: return false
         viewModelScope.launch {
-            playerSettingsDataStore.setSubtitleFontId(font.id)
+            if (applyImportToSubtitles) playerSettingsDataStore.setSubtitleFontId(font.id)
+            mutableLastImported.value = font
             delay(IMPORT_CLOSE_DELAY_MS)
             stopImport()
         }

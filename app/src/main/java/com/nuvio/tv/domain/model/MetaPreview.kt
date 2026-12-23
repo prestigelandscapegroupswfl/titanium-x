@@ -37,7 +37,11 @@ data class MetaPreview(
     val voteCount: Int? = null,
     val sourceAddonBaseUrl: String? = null,
     val mdbListRatings: MDBListRatings? = null,
-    val mdbListRatingOrder: List<String> = MDBListSettings.DEFAULT_RATING_ORDER
+    val mdbListRatingOrder: List<String> = MDBListSettings.DEFAULT_RATING_ORDER,
+    /** Logo of the show's network (TMDB), shown before the genres on the home hero. */
+    val networkLogo: String? = null,
+    /** True when [networkLogo] is a streaming service's app icon (movies), drawn in its own colours. */
+    val networkLogoIsIcon: Boolean = false
 ) {
     val apiType: String
         get() = type.toApiString(rawType)

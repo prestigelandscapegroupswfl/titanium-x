@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.domain.model.PosterShape
+
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.nuvio.tv.LocaleCache
@@ -20,6 +22,7 @@ internal data class ModernHomePresentationInput(
     val continueWatchingItems: List<ContinueWatchingItem>,
     val upcomingItems: List<ContinueWatchingItem>,
     val useLandscapePosters: Boolean,
+    val rowStyles: Map<String, com.nuvio.tv.domain.model.HomeRowStyle> = emptyMap(),
     val showCatalogTypeSuffix: Boolean,
     val showFullReleaseDate: Boolean,
     val showImdbRatings: Boolean,
@@ -140,12 +143,16 @@ internal fun buildModernHomePresentation(
                     renderedCatalogRows++
                     val rowKey = catalogRowKey(row)
                     activeCatalogKeys += rowKey
+                    val rowStyle = input.rowStyles[rowKey]
+                    val rowLandscape = rowStyle?.isLandscape ?: input.useLandscapePosters
+                    val rowDecoration = rowStyle?.decoration ?: autoCatalogRowDecoration(row.catalogName)
                     val cached = cache.catalogRows[rowKey]
                     val currentLocaleTag = LocaleCache.localeTag
                     val canReuseMappedRow =
                         cached != null &&
                             cached.source == row &&
-                            cached.useLandscapePosters == input.useLandscapePosters &&
+                            cached.useLandscapePosters == rowLandscape &&
+                            cached.decoration == rowDecoration &&
                             cached.showCatalogTypeSuffix == input.showCatalogTypeSuffix &&
                             cached.showImdbRatings == input.showImdbRatings &&
                             cached.localeTag == currentLocaleTag
@@ -175,14 +182,26 @@ internal fun buildModernHomePresentation(
                             supportsSkip = row.supportsSkip,
                             hasMore = row.hasMore,
                             isLoading = row.isLoading,
-                            items = row.items.mapIndexed { itemIndex, item ->
+                            useLandscapePosters = rowLandscape,
+                            decoration = rowDecoration,
+                            showAllCard = row.items.size >= MODERN_ROW_ITEM_LIMIT &&
+                                (row.items.size > MODERN_ROW_ITEM_LIMIT || row.hasMore),
+                            // Timeline rows run by release date, oldest first; titles with no
+                            // date go last, the rest keep the catalog order (Legacy home.c).
+                            items = row.items.take(MODERN_ROW_ITEM_LIMIT).let { shown ->
+                                if (rowDecoration == com.nuvio.tv.domain.model.HomeRowDecoration.TIMELINE) {
+                                    shown.sortedWith(compareBy(nullsLast<String>()) { timelineSortKey(it.releaseInfo, it.released) })
+                                } else {
+                                    shown
+                                }
+                            }.mapIndexed { itemIndex, item ->
                                 val occurrence = rowItemOccurrenceCounts.getOrDefault(item.id, 0)
                                 rowItemOccurrenceCounts[item.id] = occurrence + 1
                                 val cacheKey = "${item.id}_$occurrence"
                                 val cachedItem = rowItemCache[cacheKey]
                                 if (cachedItem != null &&
                                     cachedItem.source == item &&
-                                    cachedItem.useLandscapePosters == input.useLandscapePosters &&
+                                    cachedItem.useLandscapePosters == rowLandscape &&
                                     cachedItem.showFullReleaseDate == input.showFullReleaseDate &&
                                     cachedItem.showImdbRatings == input.showImdbRatings
                                 ) {
@@ -195,7 +214,7 @@ internal fun buildModernHomePresentation(
                                     val built = buildCatalogItem(
                                         item = item,
                                         row = row,
-                                        useLandscapePosters = input.useLandscapePosters,
+                                        useLandscapePosters = rowLandscape,
                                         occurrence = occurrence,
                                         strTypeMovie = strTypeMovie,
                                         strTypeSeries = strTypeSeries,
@@ -205,7 +224,7 @@ internal fun buildModernHomePresentation(
                                     ).copy(key = row.stableItemKey(item, occurrence))
                                     rowItemCache[cacheKey] = CachedCarouselItem(
                                         source = item,
-                                        useLandscapePosters = input.useLandscapePosters,
+                                        useLandscapePosters = rowLandscape,
                                         showFullReleaseDate = input.showFullReleaseDate,
                                         showImdbRatings = input.showImdbRatings,
                                         carouselItem = built
@@ -218,7 +237,8 @@ internal fun buildModernHomePresentation(
 
                     cache.catalogRows[rowKey] = ModernCatalogRowBuildCacheEntry(
                         source = row,
-                        useLandscapePosters = input.useLandscapePosters,
+                        useLandscapePosters = rowLandscape,
+                        decoration = rowDecoration,
                         showCatalogTypeSuffix = input.showCatalogTypeSuffix,
                         showImdbRatings = input.showImdbRatings,
                         localeTag = currentLocaleTag,
@@ -235,9 +255,13 @@ internal fun buildModernHomePresentation(
                     val rowKey = collectionRowKey(collection)
                     activeCollectionKeys += rowKey
                     val cached = cache.collectionRows[rowKey]
+                    // "Satır stili" works on collection rows too: the folders take the chosen
+                    // shape and the row its decoration (ranking, strip, timeline).
+                    val collectionStyle = input.rowStyles[rowKey]
                     val canReuseMappedRow =
                         cached != null &&
-                            cached.source == collection
+                            cached.source == collection &&
+                            cached.style == collectionStyle
 
                     val mappedRow = if (canReuseMappedRow) {
                         val cachedMappedRow = checkNotNull(cached).mappedRow
@@ -252,21 +276,33 @@ internal fun buildModernHomePresentation(
                             key = rowKey,
                             title = collection.title,
                             globalRowIndex = index,
+                            decoration = collectionStyle?.decoration ?: com.nuvio.tv.domain.model.HomeRowDecoration.NONE,
                             items = collection.folders.map { folder ->
                                 val occurrence = occurrenceCounts.getOrDefault(folder.id, 0)
                                 occurrenceCounts[folder.id] = occurrence + 1
-                                buildCollectionFolderItem(
+                                val built = buildCollectionFolderItem(
                                     collection = collection,
                                     folder = folder,
                                     occurrence = occurrence
                                 )
+                                val folderPayload = built.payload as? ModernPayload.CollectionFolder
+                                if (collectionStyle != null && folderPayload != null) {
+                                    built.copy(
+                                        payload = folderPayload.copy(
+                                            posterShape = if (collectionStyle.isLandscape) PosterShape.LANDSCAPE else PosterShape.POSTER
+                                        )
+                                    )
+                                } else {
+                                    built
+                                }
                             }.asStable()
                         )
                     }
 
                     cache.collectionRows[rowKey] = ModernCollectionRowBuildCacheEntry(
                         source = collection,
-                        mappedRow = mappedRow
+                        mappedRow = mappedRow,
+                        style = collectionStyle
                     )
                     add(mappedRow)
                 }

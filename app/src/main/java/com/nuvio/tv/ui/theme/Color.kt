@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.theme
 
+import androidx.compose.runtime.State
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -102,16 +103,35 @@ data class NuvioContrastPair(
 class NuvioColorScheme(
     palette: ThemeColorPalette,
     amoledMode: Boolean = false,
-    amoledSurfacesMode: Boolean = false
+    amoledSurfacesMode: Boolean = false,
+    /**
+     * Accent that may change while the app runs (colour taken from the poster in focus).
+     * Accent colours are read through it, so a change only touches what uses them,
+     * not the whole screen.
+     */
+    accent: State<ThemeColorPalette>? = null,
+    /** The "Accent" theme: focus ring and focused backgrounds follow the accent too. */
+    private val focusFollowsAccent: Boolean = false,
+    /** Inside a glass window: surfaces are faint white washes and focus is a faint accent wash. */
+    private val glass: Boolean = false
 ) {
+    /** The same colours for the content of a glass window (see GlassDialogTheme). */
+    val onGlass: NuvioColorScheme by lazy(LazyThreadSafetyMode.NONE) {
+        if (glass) this else NuvioColorScheme(palette, amoledMode, amoledSurfacesMode, accent, focusFollowsAccent, glass = true)
+    }
+
+    private val basePalette = palette
+    private val accentState = accent
+    private val accentPalette: ThemeColorPalette get() = accentState?.value ?: basePalette
+
     private val pureBlack = NuvioPrimitives.black
     private val pureBlackSurfaces = amoledMode && amoledSurfacesMode
 
-    val Background = if (amoledMode) pureBlack else palette.background
-    val BackgroundElevated = if (pureBlackSurfaces) pureBlack else palette.backgroundElevated
-    val BackgroundCard = if (pureBlackSurfaces) pureBlack else palette.backgroundCard
-    val Surface = if (pureBlackSurfaces) pureBlack else palette.surface
-    val SurfaceVariant = if (pureBlackSurfaces) pureBlack else palette.surfaceVariant
+    val Background = if (glass) NuvioPrimitives.white.copy(alpha = 0.05f) else if (amoledMode) pureBlack else palette.background
+    val BackgroundElevated = if (glass) NuvioPrimitives.white.copy(alpha = 0.08f) else if (pureBlackSurfaces) pureBlack else palette.backgroundElevated
+    val BackgroundCard = if (glass) NuvioPrimitives.white.copy(alpha = 0.06f) else if (pureBlackSurfaces) pureBlack else palette.backgroundCard
+    val Surface = if (glass) NuvioPrimitives.white.copy(alpha = 0.08f) else if (pureBlackSurfaces) pureBlack else palette.surface
+    val SurfaceVariant = if (glass) NuvioPrimitives.white.copy(alpha = 0.10f) else if (pureBlackSurfaces) pureBlack else palette.surfaceVariant
     val Panel = if (pureBlackSurfaces) pureBlack else palette.panel
     val Overlay = palette.overlay
     val Field = if (pureBlackSurfaces) pureBlack else palette.field
@@ -120,13 +140,13 @@ class NuvioColorScheme(
     val PlayerOverlay = palette.playerOverlay
     val Divider = NuvioPrimitives.neutral750
 
-    val Primary = NuvioPrimitives.neutral500
+    val Primary = if (glass) NuvioPrimitives.white else NuvioPrimitives.neutral500
     val PrimaryVariant = NuvioPrimitives.neutral650
     val OnPrimary = NuvioPrimitives.white
-    val Secondary = palette.secondary
-    val SecondaryVariant = palette.secondaryVariant
-    val OnSecondary = palette.onSecondary
-    val OnSecondaryVariant = palette.onSecondaryVariant
+    val Secondary get() = accentPalette.secondary
+    val SecondaryVariant get() = accentPalette.secondaryVariant
+    val OnSecondary get() = accentPalette.onSecondary
+    val OnSecondaryVariant get() = accentPalette.onSecondaryVariant
 
     val TextPrimary = NuvioPrimitives.white
     val TextSecondary = NuvioPrimitives.neutral400
@@ -134,9 +154,28 @@ class NuvioColorScheme(
     val TextDisabled = NuvioPrimitives.neutral700
     val TextInverse = NuvioPrimitives.neutral925
 
-    val FocusRing = palette.focusRing
-    val FocusBackground = palette.focusBackground
+    // Every card reads the ring colours: they stay on the theme so a poster accent
+    // change does not recompose all visible cards.
+    val FocusRing get() = if (focusFollowsAccent) accentPalette.focusRing else basePalette.focusRing
+
+    /**
+     * Focus ring brush in the live accent (poster colour). Read it only where a card
+     * is focused: reading it subscribes the caller to every accent change.
+     */
+    internal val accentRingPalette: () -> ThemeColorPalette = { accentPalette }
+
+    fun accentFocusRingBrush(): androidx.compose.ui.graphics.Brush =
+        createThemeBrush(accentPalette.focusRingGradient)
+
+    /** Accent gradient brush in the live accent, for badges and highlights. */
+    fun accentBrush(): androidx.compose.ui.graphics.Brush =
+        createThemeBrush(accentPalette.accentGradient)
+    val FocusBackground get() = if (glass) Secondary.copy(alpha = 0.16f) else if (focusFollowsAccent) accentPalette.focusBackground else basePalette.focusBackground
     val FocusContent = NuvioPrimitives.white
+
+    /** Fill and text of a focused button: the accent, or on glass a faint wash with white text. */
+    val FocusFill get() = if (glass) FocusBackground else Secondary
+    val OnFocusFill get() = if (glass) TextPrimary else OnSecondary
     val FocusScrim = NuvioPrimitives.black.copy(alpha = 0.32f)
 
     val Rating = NuvioPrimitives.rating
@@ -151,7 +190,7 @@ class NuvioColorScheme(
     val Premium = NuvioPrimitives.premium
 
     val Border = NuvioPrimitives.neutral750
-    val BorderFocused = FocusRing
+    val BorderFocused get() = FocusRing
     val BorderMuted = NuvioPrimitives.neutral750.copy(alpha = 0.58f)
 
     val Scrim = NuvioPrimitives.black.copy(alpha = 0.62f)
@@ -159,7 +198,7 @@ class NuvioColorScheme(
     val VideoControlsScrim = NuvioPrimitives.black.copy(alpha = 0.72f)
     val PosterFallback = BackgroundCard
 
-    val DisabledContainer = SurfaceVariant.copy(alpha = 0.42f)
+    val DisabledContainer = if (glass) NuvioPrimitives.white.copy(alpha = 0.04f) else SurfaceVariant.copy(alpha = 0.42f)
     val DisabledContent = TextDisabled
     val DisabledBorder = Border.copy(alpha = 0.48f)
     val DisabledOverlay = NuvioPrimitives.black.copy(alpha = 0.42f)
@@ -179,7 +218,7 @@ class NuvioColorScheme(
         divider = Divider
     )
 
-    val text = NuvioTextColors(
+    val text get() = NuvioTextColors(
         primary = TextPrimary,
         secondary = TextSecondary,
         tertiary = TextTertiary,
@@ -190,7 +229,7 @@ class NuvioColorScheme(
         metadata = TextSecondary
     )
 
-    val focus = NuvioFocusColors(
+    val focus get() = NuvioFocusColors(
         ring = FocusRing,
         background = FocusBackground,
         content = FocusContent,
@@ -198,7 +237,7 @@ class NuvioColorScheme(
         scrim = FocusScrim
     )
 
-    val selection = NuvioSelectionColors(
+    val selection get() = NuvioSelectionColors(
         background = Secondary,
         foreground = OnSecondary,
         border = SecondaryVariant,
@@ -206,7 +245,7 @@ class NuvioColorScheme(
         mutedForeground = TextPrimary
     )
 
-    val media = NuvioMediaColors(
+    val media get() = NuvioMediaColors(
         heroScrim = Scrim,
         imageScrim = ImageScrim,
         posterFallback = PosterFallback,
@@ -244,7 +283,7 @@ class NuvioColorScheme(
         mdblist = NuvioPrimitives.mdblist
     )
 
-    val contrastPairs = listOf(
+    val contrastPairs get() = listOf(
         NuvioContrastPair(TextPrimary, Background),
         NuvioContrastPair(TextPrimary, BackgroundCard),
         NuvioContrastPair(TextSecondary, Background),

@@ -7,7 +7,9 @@ import com.nuvio.tv.data.repository.SkipInterval
 import com.nuvio.tv.data.repository.segmentCategory
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.Meta
+import com.nuvio.tv.core.tmdb.TmdbEpisodeEnrichment
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.domain.model.Video
 import com.nuvio.tv.domain.model.resolveContentLanguage
 import com.nuvio.tv.domain.model.normalizeLanguageCode
 import com.nuvio.tv.data.local.AudioLanguageOption
@@ -15,6 +17,52 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** TMDB's text for one episode, or for a film when both numbers are null. */
+internal data class TranslatedText(val season: Int?, val episode: Int?, val text: String)
+
+internal fun TranslatedText?.textFor(season: Int?, episode: Int?): String? =
+    this?.takeIf { it.season == season && it.episode == episode }?.text
+
+/** These episodes with TMDB's titles and texts where it has them, as on the details page. */
+internal fun List<Video>.withTexts(texts: Map<Pair<Int, Int>, TmdbEpisodeEnrichment>): List<Video> {
+    if (texts.isEmpty()) return this
+    return map { video ->
+        val season = video.season ?: return@map video
+        val text = video.episode?.let { texts[season to it] } ?: return@map video
+        video.copy(
+            title = text.title?.takeIf { it.isNotBlank() } ?: video.title,
+            overview = text.overview?.takeIf { it.isNotBlank() } ?: video.overview
+        )
+    }
+}
+
+/** Translates one season for the episodes window and the next episode card. */
+internal fun PlayerRuntimeController.loadEpisodeTexts(season: Int?) {
+    val id = contentId
+    val type = contentType
+    if (season == null || id.isNullOrBlank() || type?.lowercase() !in listOf("series", "tv")) return
+    if (episodeTexts.keys.any { it.first == season }) return
+    scope.launch {
+        val settings = tmdbSettingsDataStore.settings.first()
+        if (!settings.enabled || !settings.useEpisodes) return@launch
+        val tmdbId = runCatching { tmdbService.ensureTmdbId(id, type.orEmpty()) }.getOrNull() ?: return@launch
+        val texts = runCatching {
+            tmdbMetadataService.fetchEpisodeEnrichment(tmdbId, listOf(season), settings.language)
+        }.getOrNull()
+        applyEpisodeTexts(texts.orEmpty())
+    }
+}
+
+private fun PlayerRuntimeController.applyEpisodeTexts(texts: Map<Pair<Int, Int>, TmdbEpisodeEnrichment>) {
+    if (texts.isEmpty()) return
+    episodeTexts = episodeTexts + texts
+    metaVideos = metaVideos.withTexts(texts)
+    _uiState.update {
+        it.copy(episodesAll = it.episodesAll.withTexts(texts), episodes = it.episodes.withTexts(texts))
+    }
+    if (metaVideos.isNotEmpty()) recomputeNextEpisode(resetVisibility = false)
+}
 
 internal fun PlayerRuntimeController.fetchMetaDetails(id: String?, type: String?) {
     if (id.isNullOrBlank() || type.isNullOrBlank()) return
@@ -59,22 +107,31 @@ internal fun PlayerRuntimeController.initializeCloudPlaybackSequence() {
 }
 
 internal fun PlayerRuntimeController.applyMetaDetails(meta: Meta) {
-    metaVideos = meta.videos
+    metaVideos = meta.videos.withTexts(episodeTexts)
+    originalPoster = (meta.rawPosterUrl ?: meta.poster)?.takeIf { it.isNotBlank() } ?: originalPoster
+    metaImdbId = meta.imdbId ?: metaImdbId
     metaGenres = meta.genres
     metaCountry = meta.country
     // Fill in content language from meta if not provided via navigation args.
     if (contentLanguage == null) {
         contentLanguage = meta.resolveContentLanguage()
     }
-    val description = resolveDescription(meta)
+    // The addon's text must not replace the translated one, whichever arrives first.
+    val description = translatedEpisodeText.textFor(currentSeason, currentEpisode) ?: resolveDescription(meta)
 
     recomputeNextEpisode(resetVisibility = false)
+    // The season after this one, when this is its last episode.
+    loadEpisodeTexts(nextEpisodeVideo?.season)
     _uiState.update { state ->
         state.copy(
             description = description ?: state.description,
             castMembers = if (meta.castMembers.isNotEmpty()) meta.castMembers else state.castMembers,
             isNextEpisodeMetadataResolved = true
         )
+    }
+    if (_uiState.value.infoPanel != null) {
+        val refreshedPanel = buildInfoPanelData()
+        _uiState.update { if (it.infoPanel != null) it.copy(infoPanel = refreshedPanel) else it }
     }
 }
 
@@ -91,9 +148,10 @@ internal fun PlayerRuntimeController.resolveDescription(meta: Meta): String? {
 }
 
 internal fun PlayerRuntimeController.updateEpisodeDescription() {
-    val overview = metaVideos.firstOrNull { video ->
-        video.season == currentSeason && video.episode == currentEpisode
-    }?.overview
+    val overview = translatedEpisodeText.textFor(currentSeason, currentEpisode)
+        ?: metaVideos.firstOrNull { video ->
+            video.season == currentSeason && video.episode == currentEpisode
+        }?.overview
 
     // Always update description when switching episodes - clear stale description
     _uiState.update { it.copy(description = overview) }
@@ -112,13 +170,45 @@ internal fun PlayerRuntimeController.updateEpisodeDescription() {
 private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String?, type: String?) {
     if (id.isNullOrBlank() || type.isNullOrBlank()) return
     val settings = tmdbSettingsDataStore.settings.first()
-    if (!settings.enabled || !settings.useBasicInfo) return
+    if (!settings.enabled || (!settings.useBasicInfo && !settings.useEpisodes)) return
+
+    // The episode this is about: the user may have moved on by the time the answer is here.
+    val season = currentSeason
+    val episode = currentEpisode
+    fun stillPlaying() = currentSeason == season && currentEpisode == episode
 
     val tmdbId = runCatching { tmdbService.ensureTmdbId(id, type) }.getOrNull() ?: return
     val contentType = when (type.lowercase()) {
         "series", "tv" -> ContentType.SERIES
         else -> ContentType.MOVIE
     }
+    val isSeries = type.lowercase() in listOf("series", "tv")
+
+    // For series, try to get episode-level overview and title from TMDB, as the details page does.
+    val seasonTexts = if (settings.useEpisodes && isSeries && season != null && episode != null) {
+        runCatching {
+            tmdbMetadataService.fetchEpisodeEnrichment(
+                tmdbId = tmdbId,
+                seasonNumbers = listOf(season),
+                language = settings.language
+            )
+        }.getOrNull().orEmpty()
+    } else emptyMap()
+    applyEpisodeTexts(seasonTexts)
+    val episodeEnrichment = if (season != null && episode != null) seasonTexts[season to episode] else null
+
+    if (!stillPlaying()) return
+
+    episodeEnrichment?.overview?.takeIf { it.isNotBlank() }?.let { overview ->
+        translatedEpisodeText = TranslatedText(season, episode, overview)
+        _uiState.update { it.copy(description = overview) }
+    }
+
+    // Also enrich episode title from TMDB if available.
+    episodeEnrichment?.title?.takeIf { it.isNotBlank() }?.let { episodeTitle ->
+        _uiState.update { it.copy(currentEpisodeTitle = episodeTitle) }
+    }
+
     val enrichment = runCatching {
         tmdbMetadataService.fetchEnrichment(
             tmdbId = tmdbId,
@@ -126,25 +216,17 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
             language = settings.language
         )
     }.getOrNull() ?: return
+    if (!stillPlaying()) return
 
-    val isSeries = type.lowercase() in listOf("series", "tv")
-    val season = currentSeason
-    val episode = currentEpisode
-
-    // For series, try to get episode-level overview and title from TMDB.
-    val episodeEnrichment = if (isSeries && season != null && episode != null) {
-        runCatching {
-            tmdbMetadataService.fetchEpisodeEnrichment(
-                tmdbId = tmdbId,
-                seasonNumbers = listOf(season),
-                language = settings.language
-            )[season to episode]
-        }.getOrNull()
-    } else null
-
-    val tmdbDescription = episodeEnrichment?.overview ?: enrichment.description
+    val tmdbDescription = enrichment.description
     if (settings.useBasicInfo && !tmdbDescription.isNullOrBlank()) {
-        _uiState.update { it.copy(description = tmdbDescription) }
+        if (season == null || episode == null) {
+            translatedEpisodeText = TranslatedText(season, episode, tmdbDescription)
+            _uiState.update { it.copy(description = tmdbDescription) }
+        } else {
+            // About the whole show, so only while the episode has no text of its own.
+            _uiState.update { if (it.description.isNullOrBlank()) it.copy(description = tmdbDescription) else it }
+        }
     }
 
     // Enrich title from TMDB (localized).
@@ -158,16 +240,9 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
     // Enrich logo from TMDB if artwork is enabled.
     if (settings.useArtwork) {
         val tmdbLogo = enrichment.logo
-        if (!tmdbLogo.isNullOrBlank()) {
+        val pickedLogo = com.nuvio.tv.core.artwork.ArtworkChoices.forId(contentId)?.logo
+        if (!tmdbLogo.isNullOrBlank() && pickedLogo == null) {
             _uiState.update { it.copy(logo = tmdbLogo) }
-        }
-    }
-
-    // Also enrich episode title from TMDB if available.
-    if (settings.useBasicInfo) {
-        val tmdbEpisodeTitle = episodeEnrichment?.title
-        if (!tmdbEpisodeTitle.isNullOrBlank()) {
-            _uiState.update { it.copy(currentEpisodeTitle = tmdbEpisodeTitle) }
         }
     }
 

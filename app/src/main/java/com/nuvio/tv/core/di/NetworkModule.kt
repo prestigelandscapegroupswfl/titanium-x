@@ -313,10 +313,19 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("tmdb")
-    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideTmdbRetrofit(
+        okHttpClient: OkHttpClient,
+        moshi: Moshi,
+        // Not used here: creating it starts the read of the profile's key the interceptor waits for.
+        @Suppress("UNUSED_PARAMETER") tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore
+    ): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
-            .client(okHttpClient)
+            .client(
+                okHttpClient.newBuilder()
+                    .addInterceptor(com.nuvio.tv.core.tmdb.TmdbApiKeyInterceptor())
+                    .build()
+            )
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 

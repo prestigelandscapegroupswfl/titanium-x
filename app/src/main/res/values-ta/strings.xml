@@ -167,7 +167,7 @@
     <string name="hero_director">இயக்குனர்: %1$s</string>
     <string name="hero_writer">எழுத்தாளர்: %1$s</string>
     <string name="hero_play">இயக்கு</string>
-    <string name="hero_play_episode">இயக்கு S%1$d E%2$d</string>
+    <string name="hero_play_episode">இயக்கு S%1$d · E%2$d</string>
     <string name="hero_add_to_library">நூலகத்தில் சேர்</string>
     <string name="hero_remove_from_library">நூலகத்திலிருந்து நீக்கு</string>
     <string name="hero_mark_watched">பார்த்ததாக குறி</string>
@@ -212,9 +212,9 @@
     <!-- MetaDetailsScreen -->
     <string name="detail_btn_play">இயக்கு</string>
     <string name="detail_btn_resume">தொடர்க</string>
-    <string name="detail_btn_play_episode">இயக்கு S%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">தொடர்க S%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">அடுத்து S%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">இயக்கு S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">தொடர்க S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">அடுத்து S%1$d · E%2$d</string>
     <string name="detail_tab_cast">உருவாக்கியவர் மற்றும் நடிகர்கள்</string>
     <string name="cast_role_creator">உருவாக்கியவர்</string>
     <string name="cast_role_director">இயக்குனர்</string>
@@ -226,7 +226,7 @@
     <string name="detail_more_like_this_powered_by_trakt">Trakt வழங்கியது</string>
     <string name="detail_comments_title">கருத்துகள்</string>
     <string name="detail_comments_subtitle">Trakt விமர்சனங்கள்</string>
-    <string name="detail_comments_subtitle_episode">S%1$dE%2$d க்கான Trakt விமர்சனங்கள்</string>
+    <string name="detail_comments_subtitle_episode">S%1$d · E%2$d க்கான Trakt விமர்சனங்கள்</string>
     <string name="detail_comments_mode_show">காட்டு</string>
     <string name="detail_comments_mode_episode">அத்தியாயம்</string>
     <string name="detail_comments_mode_episode_change">அத்தியாயம் மாற்று (%1$s)</string>
@@ -1191,7 +1191,7 @@
     <string name="parental_severity_mild">லேசான</string>
     <string name="player_ends_at">%1$s இல் முடியும்</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_subtitle_delay">சப்டைட்டில் தாமதம்</string>
     <string name="player_error_title">இயக்கப் பிழை</string>
     <string name="player_go_back">திரும்பிச் செல்</string>
@@ -1705,7 +1705,7 @@
     <string name="plugin_version">பதிப்பு %1$s</string>
 
     <!-- Stream screen -->
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
 
     <!-- Episode ratings -->
     <string name="ratings_season_label">S%1$d</string>

@@ -8,6 +8,7 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.local.AnimeSkipSettingsDataStore
 import com.nuvio.tv.data.local.DebridSettingsDataStore
 import com.nuvio.tv.data.local.MDBListSettingsDataStore
+import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.remote.supabase.SupabaseProviderCredential
 import com.nuvio.tv.domain.model.AuthState
 import io.github.jan.supabase.postgrest.Postgrest
@@ -53,6 +54,7 @@ class ProviderCredentialSyncService @Inject constructor(
     private val authManager: AuthManager,
     private val profileManager: ProfileManager,
     private val debridSettingsDataStore: DebridSettingsDataStore,
+    private val tmdbSettingsDataStore: TmdbSettingsDataStore,
     private val mdbListSettingsDataStore: MDBListSettingsDataStore,
     private val animeSkipSettingsDataStore: AnimeSkipSettingsDataStore,
     private val syncClientIdentity: SyncClientIdentity
@@ -87,14 +89,14 @@ class ProviderCredentialSyncService @Inject constructor(
             try {
                 val credentialScope = currentScope(profileId) ?: return@withLock Result.success(false)
                 val localSnapshot = currentSnapshot(profileId)
-                val shouldPush = synchronized(stateLock) {
+                val (baseline, shouldPush) = synchronized(stateLock) {
                     val baseline = baselineSnapshots.getOrPut(credentialScope) {
                         observedSnapshots[profileId] ?: localSnapshot
                     }
-                    credentialScope in pendingScopes || baseline != localSnapshot
+                    baseline to (credentialScope in pendingScopes || baseline != localSnapshot)
                 }
                 if (shouldPush) {
-                    pushSnapshot(localSnapshot)
+                    pushSnapshot(localSnapshot.withoutUnsetTmdbKey(baseline))
                     synchronized(stateLock) {
                         pendingScopes.remove(credentialScope)
                         baselineSnapshots[credentialScope] = localSnapshot
@@ -102,8 +104,9 @@ class ProviderCredentialSyncService @Inject constructor(
                 }
 
                 val rows = pullRows(profileId)
-                if (shouldSeedProviderCredentials(localSnapshot, rows)) {
-                    seedSnapshot(localSnapshot)
+                val seed = localSnapshot.withoutUnsetTmdbKey()
+                if (shouldSeedProviderCredentials(seed, rows)) {
+                    seedSnapshot(seed)
                 }
                 requireCurrentScope(credentialScope)
                 val remoteSnapshot = localSnapshot.mergeRemote(rows)
@@ -191,6 +194,7 @@ class ProviderCredentialSyncService @Inject constructor(
     private suspend fun currentSnapshot(profileId: Int): ProviderCredentialSnapshot {
         check(profileManager.activeProfileId.value == profileId)
         val debrid = debridSettingsDataStore.settings.first()
+        val tmdbApiKey = tmdbSettingsDataStore.apiKey.first()
         val mdbList = mdbListSettingsDataStore.settings.first()
         val animeSkipClientId = animeSkipSettingsDataStore.clientId.first()
         check(profileManager.activeProfileId.value == profileId)
@@ -206,6 +210,13 @@ class ProviderCredentialSyncService @Inject constructor(
                         )
                     )
                 }
+                add(
+                    ProviderCredentialValue(
+                        provider = ProviderCredentialIds.TMDB,
+                        field = API_KEY_FIELD,
+                        value = tmdbApiKey
+                    )
+                )
                 add(
                     ProviderCredentialValue(
                         provider = ProviderCredentialIds.MDBLIST,
@@ -231,6 +242,9 @@ class ProviderCredentialSyncService @Inject constructor(
                 credential.provider.startsWith("debrid:") -> {
                     val providerId = credential.provider.substringAfter("debrid:")
                     debridSettingsDataStore.setProviderApiKey(providerId, credential.value)
+                }
+                credential.provider == ProviderCredentialIds.TMDB -> {
+                    tmdbSettingsDataStore.setApiKey(credential.value)
                 }
                 credential.provider == ProviderCredentialIds.MDBLIST -> {
                     mdbListSettingsDataStore.setApiKey(credential.value)
@@ -261,9 +275,10 @@ class ProviderCredentialSyncService @Inject constructor(
                 .flatMapLatest { profileId ->
                     combine(
                         debridSettingsDataStore.settings,
+                        tmdbSettingsDataStore.apiKey,
                         mdbListSettingsDataStore.settings,
                         animeSkipSettingsDataStore.clientId
-                    ) { debrid, mdbList, animeSkipClientId ->
+                    ) { debrid, tmdbApiKey, mdbList, animeSkipClientId ->
                         ProviderCredentialSnapshot(
                             profileId = profileId,
                             values = buildList {
@@ -276,6 +291,13 @@ class ProviderCredentialSyncService @Inject constructor(
                                         )
                                     )
                                 }
+                                add(
+                                    ProviderCredentialValue(
+                                        provider = ProviderCredentialIds.TMDB,
+                                        field = API_KEY_FIELD,
+                                        value = tmdbApiKey
+                                    )
+                                )
                                 add(
                                     ProviderCredentialValue(
                                         provider = ProviderCredentialIds.MDBLIST,
@@ -321,7 +343,7 @@ class ProviderCredentialSyncService @Inject constructor(
             if (baseline == snapshot) return
 
             try {
-                pushSnapshot(snapshot)
+                pushSnapshot(snapshot.withoutUnsetTmdbKey(baseline))
                 synchronized(stateLock) {
                     baselineSnapshots[credentialScope] = snapshot
                     pendingScopes.remove(credentialScope)

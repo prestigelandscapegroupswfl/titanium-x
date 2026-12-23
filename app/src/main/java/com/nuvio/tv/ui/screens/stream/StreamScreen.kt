@@ -2,6 +2,11 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.ui.components.glass.GlassPanelInset
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.overlayGlass
+import com.nuvio.tv.ui.components.glass.GlassDialogSurface
+import com.nuvio.tv.core.util.formatRuntimeMinutes
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Intent
@@ -87,7 +92,7 @@ import com.nuvio.tv.ui.util.contentTextDirection
 import com.nuvio.tv.ui.util.toAbsoluteAlignment
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
@@ -98,6 +103,7 @@ import com.nuvio.tv.core.streams.StreamBadgePlacement
 import com.nuvio.tv.core.streams.StreamBadgeSettings
 import com.nuvio.tv.data.local.PlayerPreference
 import com.nuvio.tv.domain.model.Stream
+import com.nuvio.tv.ui.components.ErrorState
 import com.nuvio.tv.ui.components.SourceChipItem
 import com.nuvio.tv.ui.components.SourceChipStatus
 import com.nuvio.tv.ui.components.P2pConsentDialog
@@ -105,6 +111,7 @@ import com.nuvio.tv.ui.components.RewatchPromptOverlay
 import com.nuvio.tv.ui.components.StreamBadgeChips
 import com.nuvio.tv.ui.components.StreamsSkeletonList
 import com.nuvio.tv.ui.screens.player.LoadingOverlay
+import com.nuvio.tv.ui.screens.player.sourceFallbackKey
 import com.nuvio.tv.ui.screens.player.AddonFilterChips
 import com.nuvio.tv.ui.screens.player.focusChip
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -152,6 +159,7 @@ fun StreamScreen(
     }
     val sharedStream by viewModel.sharedStream.collectAsStateWithLifecycle()
     val partySource by viewModel.partySource.collectAsStateWithLifecycle()
+    val lastUsedLink by viewModel.lastUsedLink.collectAsStateWithLifecycle()
     val playerPreference by viewModel.playerPreference.collectAsStateWithLifecycle(
         initialValue = null
     )
@@ -510,8 +518,17 @@ fun StreamScreen(
                     hasBadgeRules = streamBadgeSettings.rules.hasImport,
                     onAddonFilterSelected = { viewModel.onEvent(StreamScreenEvent.OnAddonFilterSelected(it)) },
                     onRefresh = { viewModel.onEvent(StreamScreenEvent.OnRefresh) },
+                    recommended = uiState.recommended.takeIf { uiState.selectedAddonFilter == null && sharedStream == null },
+                    recommendedStream = remember(uiState.allStreams, uiState.recommended) {
+                        uiState.recommended?.let { pick ->
+                            uiState.allStreams.firstOrNull { it.sourceFallbackKey() == pick.key }
+                        }
+                    },
                     sharedStream = sharedStream,
                     partySource = partySource,
+                    lastUsedStream = remember(uiState.allStreams, lastUsedLink) {
+                        findLastUsedStream(uiState.allStreams, lastUsedLink)
+                    },
                     onSharedStreamSelected = { stream ->
                         scope.coroutineLaunch {
                             val playbackInfo = viewModel.resolveStreamForPlayback(
@@ -773,15 +790,9 @@ private fun LeftContentSection(
                         textAlign = TextAlign.Center
                     )
                 }
-                if (runtime != null) {
+                val runtimeText = runtime?.let { formatRuntimeMinutes(it) }
+                if (runtimeText != null) {
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
-                    val runtimeText = if (runtime >= 60) {
-                        val hours = runtime / 60
-                        val mins = runtime % 60
-                        if (mins > 0) "${hours}h ${mins}m" else "${hours}h"
-                    } else {
-                        "${runtime}m"
-                    }
                     Text(
                         text = runtimeText,
                         style = MaterialTheme.typography.bodyMedium,
@@ -821,8 +832,11 @@ private fun RightStreamSection(
     hasBadgeRules: Boolean = false,
     onAddonFilterSelected: (String?) -> Unit,
     onRefresh: () -> Unit,
+    recommended: RecommendedStream?,
+    recommendedStream: Stream?,
     sharedStream: SharedStream?,
     partySource: PartySource?,
+    lastUsedStream: Stream?,
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
     focusedStreamIndex: Int,
@@ -922,7 +936,7 @@ private fun RightStreamSection(
 
     Column(
         modifier = modifier
-            .padding(top = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, bottom = NuvioTheme.spacing.xxxl)
+            .padding(top = GlassPanelInset, end = GlassPanelInset, bottom = GlassPanelInset)
     ) {
         androidx.compose.animation.AnimatedVisibility(
             visible = enter,
@@ -949,13 +963,8 @@ private fun RightStreamSection(
                             Modifier
                         }
                     )
-                    .background(
-                        if (hazeState != null) {
-                            Color(0xFF1C1C1E).copy(alpha = 0.65f)
-                        } else {
-                            NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)
-                        }
-                    )
+                    // The same dark glass as every window of the app.
+                    .overlayGlass(GlassShape, NuvioTheme.colors.Secondary)
                     .padding(NuvioTheme.spacing.lg)
             ) {
                 resumeText?.let { text ->
@@ -1015,7 +1024,7 @@ private fun RightStreamSection(
                             LoadingState(showAddonLogo = showAddonLogo)
                         }
                         sharedStream == null && error != null -> {
-                            ErrorState(
+                            StreamErrorState(
                                 message = error,
                                 onRetry = onRetry
                             )
@@ -1025,9 +1034,12 @@ private fun RightStreamSection(
                         }
                         else -> {
                             StreamsList(
-                                streams = streams,
+                                allStreams = streams,
+                                recommended = recommended,
+                                recommendedStream = recommendedStream,
                                 sharedStream = sharedStream,
                                 partySource = partySource,
+                                lastUsedStream = lastUsedStream,
                                 onSharedStreamSelected = onSharedStreamSelected,
                                 onStreamSelected = onStreamSelected,
                                 focusedStreamIndex = focusedStreamIndex,
@@ -1066,57 +1078,52 @@ private fun LoadingState(showAddonLogo: Boolean = true) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun ErrorState(
+private fun StreamErrorState(
     message: String,
     onRetry: () -> Unit
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.padding(NuvioTheme.spacing.xxl)
-    ) {
-        Icon(
-            imageVector = Icons.Default.Warning,
-            contentDescription = null,
-            modifier = Modifier.size(NuvioTheme.spacing.xxxl),
-            tint = NuvioTheme.colors.Error
-        )
-
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = NuvioTheme.extendedColors.textSecondary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(NuvioTheme.spacing.xl))
-
-        var isFocused by remember { mutableStateOf(false) }
-        Card(
-            onClick = onRetry,
-            modifier = Modifier.onFocusChanged { isFocused = it.isFocused },
-            colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.Secondary
-            ),
-            border = CardDefaults.border(
-                focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.sm)
-                )
-            ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
-            scale = CardDefaults.scale(focusedScale = 1.02f)
-        ) {
-            Text(
-                text = stringResource(R.string.stream_retry),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+    ErrorState(
+        message = message,
+        onRetry = onRetry,
+        modifier = Modifier.padding(NuvioTheme.spacing.xxl),
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(NuvioTheme.spacing.xxxl),
+                tint = NuvioTheme.colors.Error
             )
-        }
+        },
+        button = { text, onClick -> StreamErrorButton(text, onClick) }
+    )
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun StreamErrorButton(text: String, onClick: () -> Unit) {
+    var isFocused by remember { mutableStateOf(false) }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.onFocusChanged { isFocused = it.isFocused },
+        colors = CardDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.FocusFill
+        ),
+        border = CardDefaults.border(
+            focusedBorder = Border(
+                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                shape = RoundedCornerShape(NuvioTheme.radii.sm)
+            )
+        ),
+        shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
+        scale = CardDefaults.scale(focusedScale = 1.02f)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (isFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+        )
     }
 }
 
@@ -1148,9 +1155,12 @@ private fun EmptyState() {
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun StreamsList(
-    streams: List<Stream>,
+    allStreams: List<Stream>,
+    recommended: RecommendedStream?,
+    recommendedStream: Stream?,
     sharedStream: SharedStream?,
     partySource: PartySource?,
+    lastUsedStream: Stream?,
     onSharedStreamSelected: (Stream) -> Unit,
     onStreamSelected: (Stream) -> Unit,
     focusedStreamIndex: Int = 0,
@@ -1175,6 +1185,18 @@ private fun StreamsList(
     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val restoreFocusRequester = remember { FocusRequester() }
     val streamListState = rememberLazyListState()
+    // Cards above the list: the source last played, then the recommended one. One card when both are the same.
+    val lastUsedStreamKey = remember(lastUsedStream) { lastUsedStream?.stableKey(0) }
+    val showLastUsed = lastUsedStream != null && selectedAddonFilter == null && sharedStream == null
+    val recommendedStreamKey = remember(recommendedStream) { recommendedStream?.stableKey(0) }
+    val recommendedIsLastUsed = showLastUsed && recommendedStreamKey == lastUsedStreamKey
+    val showRecommended = recommended != null && recommendedStream != null && !recommendedIsLastUsed
+    // A source with a card of its own is not listed again below.
+    val pinnedKeys = setOfNotNull(
+        lastUsedStreamKey.takeIf { showLastUsed },
+        recommendedStreamKey.takeIf { showRecommended }
+    )
+    val streams = remember(allStreams, pinnedKeys) { streamsBelowCards(allStreams, pinnedKeys) }
     val streamKeys = remember(streams) {
         val seen = mutableMapOf<String, Int>()
         streams.map { stream ->
@@ -1194,21 +1216,42 @@ private fun StreamsList(
     val sharedFocusRequester = remember { FocusRequester() }
     var sharedCardHasFocus by remember { mutableStateOf(false) }
     val partySourceLabel = stringResource(R.string.party_source)
+    val lastUsedFocusRequester = remember { FocusRequester() }
+    var lastUsedCardHasFocus by remember { mutableStateOf(false) }
+    val recommendedFocusRequester = remember { FocusRequester() }
+    var recommendedCardHasFocus by remember { mutableStateOf(false) }
+    val topCardRequester = when {
+        sharedStream != null -> sharedFocusRequester
+        showLastUsed -> lastUsedFocusRequester
+        showRecommended -> recommendedFocusRequester
+        else -> null
+    }
+    // Each card above the list shifts its item positions by one.
+    val headerItems = listOf(sharedStream != null, showLastUsed, showRecommended).count { it }
 
     var focusedStreamKey by remember { mutableStateOf<String?>(null) }
+    // The row holding focus right now; [focusedStreamKey] remembers it after focus has left.
+    var focusedRowKey by remember { mutableStateOf<String?>(null) }
+    // Read while the cards change, before the row or card that turns into another one leaves the screen.
+    val focusBecomesCard = remember(pinnedKeys) {
+        focusedRowKey?.let { it in pinnedKeys } == true || firstCardHasFocus || (showLastUsed && recommendedCardHasFocus)
+    }
     val prevStreamKeysRef = remember { mutableStateOf(streamKeys) }
+    val prevHeaderItemsRef = remember { mutableStateOf(headerItems) }
 
     LaunchedEffect(streamKeys) {
         val prevKeys = prevStreamKeysRef.value
         prevStreamKeysRef.value = streamKeys
+        val headerShift = headerItems - prevHeaderItemsRef.value
+        prevHeaderItemsRef.value = headerItems
         val key = focusedStreamKey
         if (key != null && prevKeys !== streamKeys) {
             val oldIndex = prevKeys.indexOf(key)
             val newIndex = streamKeys.indexOf(key)
-            if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex && oldIndex > 0) {
-                val shift = newIndex - oldIndex
+            if (oldIndex >= 0 && newIndex >= 0 && newIndex + headerShift != oldIndex && oldIndex > 0) {
+                val shift = newIndex - oldIndex + headerShift
                 val correctedFirst = (streamListState.firstVisibleItemIndex + shift)
-                    .coerceIn(0, (streamKeys.size - 1).coerceAtLeast(0))
+                    .coerceIn(0, (streamKeys.size + headerItems - 1).coerceAtLeast(0))
                 try {
                     streamListState.scrollToItem(correctedFirst, streamListState.firstVisibleItemScrollOffset)
                 } catch (_: Exception) { }
@@ -1224,16 +1267,16 @@ private fun StreamsList(
     }
 
     LaunchedEffect(firstStreamFocusRequestId) {
-        val requestedKey = firstStreamKey
-        if (firstStreamFocusRequestId <= 0 || requestedKey == null) return@LaunchedEffect
+        // No row is left when every source has a card.
+        val requester = topCardRequester ?: firstStreamKey?.let { streamFocusRequesters[it] }
+        if (firstStreamFocusRequestId <= 0 || requester == null) return@LaunchedEffect
         streamListState.scrollToItem(0)
         repeat(30) {
             withFrameNanos { }
-            if (firstCardHasFocus || sharedCardHasFocus) return@LaunchedEffect
-            runCatching {
-                if (sharedStream != null) sharedFocusRequester.requestFocus()
-                else streamFocusRequesters.getValue(requestedKey).requestFocus()
-            }
+            if (sharedCardHasFocus || lastUsedCardHasFocus || recommendedCardHasFocus ||
+                (firstCardHasFocus && topCardRequester == null)
+            ) return@LaunchedEffect
+            runCatching { requester.requestFocus() }
         }
     }
 
@@ -1248,18 +1291,54 @@ private fun StreamsList(
         }
     }
 
-    LaunchedEffect(shouldRestoreFocusedStream, focusedStreamIndex, streams.size) {
+    // A card can arrive after the first results; focus still resting on the first one, or on the
+    // recommended card when the last used one comes in above it, moves up to it. So does focus on
+    // the row of a source that has just been given a card.
+    LaunchedEffect(pinnedKeys) {
+        val requester = when {
+            showLastUsed -> lastUsedFocusRequester
+            showRecommended -> recommendedFocusRequester
+            else -> return@LaunchedEffect
+        }
+        if (shouldRestoreFocusedStream) return@LaunchedEffect
+        val rowBecameCard = focusedStreamKey?.let { it in pinnedKeys } == true
+        if (streamListState.firstVisibleItemIndex > 2 && !(focusBecomesCard && rowBecameCard)) return@LaunchedEffect
+        val moveFocus = focusBecomesCard || firstCardHasFocus || (showLastUsed && recommendedCardHasFocus)
+        // Focus already further down the list: leave the list where it is.
+        if (!moveFocus && focusedStreamKey != null) return@LaunchedEffect
+        streamListState.scrollToItem(0)
+        if (!moveFocus) return@LaunchedEffect
+        repeat(30) {
+            withFrameNanos { }
+            if (if (showLastUsed) lastUsedCardHasFocus else recommendedCardHasFocus) return@LaunchedEffect
+            runCatching { requester.requestFocus() }
+        }
+    }
+
+    // [focusedStreamIndex] counts every source; the one it names is a card above the list or a row in it.
+    val restoreKey = remember(allStreams, focusedStreamIndex) {
+        sourceSelectionRestoreTarget(focusedStreamIndex, allStreams.size)?.let { allStreams[it].stableKey(0) }
+    }
+    LaunchedEffect(shouldRestoreFocusedStream, focusedStreamIndex, allStreams.size) {
         if (!shouldRestoreFocusedStream) return@LaunchedEffect
-        val targetIndex = sourceSelectionRestoreTarget(focusedStreamIndex, streams.size)
-        if (targetIndex == null) {
+        if (restoreKey == null) {
             onRestoreFocusedStreamHandled()
             return@LaunchedEffect
         }
         repeat(2) { withFrameNanos { } }
         try {
-            streamListState.scrollToItem(targetIndex)
+            val cardRequester = when {
+                showLastUsed && restoreKey == lastUsedStreamKey -> lastUsedFocusRequester
+                showRecommended && restoreKey == recommendedStreamKey -> recommendedFocusRequester
+                else -> null
+            }
+            if (cardRequester != null) {
+                streamListState.scrollToItem(0)
+            } else {
+                streamListState.scrollToItem(streamKeys.indexOf(restoreKey).coerceAtLeast(0) + headerItems)
+            }
             withFrameNanos { }
-            restoreFocusRequester.requestFocus()
+            (cardRequester ?: restoreFocusRequester).requestFocus()
         } catch (_: Exception) {
         }
         onRestoreFocusedStreamHandled()
@@ -1351,6 +1430,61 @@ private fun StreamsList(
                 }
             }
         }
+        if (showLastUsed && lastUsedStream != null) {
+            item(key = "last_used_stream") {
+                Column(
+                    modifier = Modifier.padding(vertical = NuvioTheme.spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+                ) {
+                    if (recommendedIsLastUsed && recommended != null) {
+                        Text(
+                            text = recommendedLabel(recommended.reason),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NuvioTheme.colors.Secondary,
+                            modifier = Modifier.padding(start = NuvioTheme.spacing.xs)
+                        )
+                    }
+                    StreamCard(
+                        stream = lastUsedStream,
+                        showFileSizeBadges = showFileSizeBadges,
+                        showAddonLogo = showAddonLogo,
+                        badgePlacement = badgePlacement,
+                        onClick = { onStreamSelected(lastUsedStream) },
+                        focusRequester = lastUsedFocusRequester,
+                        onFocusChanged = { focused -> lastUsedCardHasFocus = focused },
+                        onUpKey = { onRequestChipFocus(1) },
+                        lastUsed = true,
+                        outlined = true
+                    )
+                }
+            }
+        }
+        if (showRecommended && recommended != null && recommendedStream != null) {
+            item(key = "recommended_stream") {
+                Column(
+                    modifier = Modifier.padding(vertical = NuvioTheme.spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
+                ) {
+                    Text(
+                        text = recommendedLabel(recommended.reason),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NuvioTheme.colors.Secondary,
+                        modifier = Modifier.padding(start = NuvioTheme.spacing.xs)
+                    )
+                    StreamCard(
+                        stream = recommendedStream,
+                        showFileSizeBadges = showFileSizeBadges,
+                        showAddonLogo = showAddonLogo,
+                        badgePlacement = badgePlacement,
+                        onClick = { onStreamSelected(recommendedStream) },
+                        focusRequester = recommendedFocusRequester,
+                        onFocusChanged = { focused -> recommendedCardHasFocus = focused },
+                        onUpKey = if (showLastUsed) null else {{ onRequestChipFocus(1) }},
+                        outlined = true
+                    )
+                }
+            }
+        }
         itemsIndexed(streams, key = { index, _ ->
             streamKeys[index]
         }) { index, stream ->
@@ -1367,21 +1501,25 @@ private fun StreamsList(
                     badgePlacement = badgePlacement,
                     reserveBadgeSpace = hasBadgeRules && stream.badges.isEmpty(),
                     label = partySourceLabel.takeIf { isPartySource },
+                    lastUsed = streamKeys[index] == lastUsedStreamKey,
                     onClick = { onStreamSelected(stream) },
                     focusRequester = when {
-                        shouldRestoreFocusedStream && index == focusedStreamIndex.coerceIn(0, (streams.lastIndex).coerceAtLeast(0)) -> restoreFocusRequester
+                        shouldRestoreFocusedStream && streamKeys[index] == restoreKey -> restoreFocusRequester
                         else -> streamFocusRequesters.getOrPut(streamKeys[index]) { FocusRequester() }
                     },
                     onFocusChanged = { focused ->
                         if (focused) {
                             focusedStreamKey = streamKeys.getOrNull(index)
+                            focusedRowKey = focusedStreamKey
                             onFocusedStreamKeyChanged(focusedStreamKey)
+                        } else if (focusedRowKey == streamKeys.getOrNull(index)) {
+                            focusedRowKey = null
                         }
                         if (index == 0) {
                             firstCardHasFocus = focused
                         }
                     },
-                    onUpKey = if (index == 0 && sharedStream == null) {{
+                    onUpKey = if (index == 0 && topCardRequester == null) {{
                         val idx = if (selectedAddonFilter == null) 1
                                   else orderedAddonNames.indexOf(selectedAddonFilter) + 2
                         onRequestChipFocus(idx)
@@ -1390,6 +1528,35 @@ private fun StreamsList(
             }
         }
     }
+}
+
+/**
+ * "Recommended · 4K · HDR · English subtitles". A source chosen for another reason than being the
+ * best one, the release of the last episode or the one last used, starts with that reason instead.
+ */
+@Composable
+internal fun recommendedLabel(
+    reason: com.nuvio.tv.core.player.RecommendedSource.Reason,
+    lastUsed: Boolean = false
+): String {
+    val locale = java.util.Locale.getDefault()
+    return listOfNotNull(
+        stringResource(
+            when {
+                lastUsed -> R.string.stream_last_used
+                reason.sameRelease -> R.string.stream_recommended_same_release
+                else -> R.string.stream_recommended
+            }
+        ),
+        reason.resolution,
+        reason.dynamicRange,
+        if (reason.appLanguageSubtitles) {
+            stringResource(
+                R.string.stream_recommended_subtitles,
+                locale.getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }
+            )
+        } else null
+    ).joinToString(" · ")
 }
 
 @Composable
@@ -1419,7 +1586,8 @@ private fun StreamCard(
     onFocusChanged: ((Boolean) -> Unit)? = null,
     onUpKey: (() -> Unit)? = null,
     outlined: Boolean = false,
-    label: String? = null
+    label: String? = null,
+    lastUsed: Boolean = false
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -1428,6 +1596,7 @@ private fun StreamCard(
     val streamDescription = remember(stream) { stream.getDisplayDescription() }
     val hasBadges = stream.badges.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints?.videoSize != null) || reserveBadgeSpace
     val cardShape = RoundedCornerShape(NuvioTheme.radii.md)
+    val hasGradientFocusRing = NuvioTheme.palette.focusRingGradient.size > 1
 
     var isFocused by remember { mutableStateOf(false) }
 
@@ -1466,15 +1635,27 @@ private fun StreamCard(
                     onUpKey(); true
                 } else false
             } else Modifier),
+        // The focused source row takes on the accent, like the menus (Nuvio Legacy).
         colors = CardDefaults.colors(
             containerColor = NuvioTheme.colors.BackgroundElevated,
-            focusedContainerColor = NuvioTheme.colors.BackgroundElevated
+            focusedContainerColor = androidx.compose.ui.graphics.lerp(
+                NuvioTheme.colors.BackgroundElevated,
+                NuvioTheme.colors.Secondary,
+                0.24f
+            )
         ),
         shape = CardDefaults.shape(shape = cardShape),
         border = CardDefaults.border(
             border = outlineBorder(outlined, cardShape),
             focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                border = if (hasGradientFocusRing) {
+                    NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs)
+                } else {
+                    androidx.compose.foundation.BorderStroke(
+                        NuvioTheme.spacing.xxs,
+                        NuvioTheme.colors.Secondary.copy(alpha = 0.85f)
+                    )
+                },
                 shape = cardShape
             )
         ),
@@ -1519,6 +1700,17 @@ private fun StreamCard(
                         ),
                         color = NuvioTheme.colors.TextPrimary
                     )
+                    if (lastUsed) {
+                        Text(
+                            text = stringResource(R.string.stream_last_used),
+                            modifier = Modifier
+                                .background(NuvioTheme.colors.Secondary, RoundedCornerShape(NuvioTheme.radii.sm))
+                                .padding(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xxs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NuvioTheme.colors.OnSecondary,
+                            maxLines = 1
+                        )
+                    }
                     if (label != null) {
                         Text(
                             text = label,
@@ -1615,11 +1807,7 @@ internal fun PlayerChoiceDialog(
     }
 
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundCard)
-        ) {
+        GlassDialogSurface {
             Column(
                 modifier = Modifier
                     .width(400.dp)
@@ -1648,7 +1836,7 @@ internal fun PlayerChoiceDialog(
                             .onFocusChanged { internalFocused = it.isFocused },
                         colors = CardDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundElevated,
-                            focusedContainerColor = NuvioTheme.colors.Secondary
+                            focusedContainerColor = NuvioTheme.colors.FocusFill
                         ),
                         border = CardDefaults.border(
                             focusedBorder = Border(
@@ -1662,7 +1850,7 @@ internal fun PlayerChoiceDialog(
                         Text(
                             text = stringResource(R.string.stream_player_internal),
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (internalFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+                            color = if (internalFocused) NuvioTheme.colors.OnFocusFill else NuvioTheme.colors.TextPrimary,
                             modifier = Modifier
                                 .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
                                 .fillMaxWidth(),
@@ -1678,7 +1866,7 @@ internal fun PlayerChoiceDialog(
                             .onFocusChanged { externalFocused = it.isFocused },
                         colors = CardDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundElevated,
-                            focusedContainerColor = NuvioTheme.colors.Secondary
+                            focusedContainerColor = NuvioTheme.colors.FocusFill
                         ),
                         border = CardDefaults.border(
                             focusedBorder = Border(
@@ -1692,7 +1880,7 @@ internal fun PlayerChoiceDialog(
                         Text(
                             text = stringResource(R.string.stream_player_external),
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (externalFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+                            color = if (externalFocused) NuvioTheme.colors.OnFocusFill else NuvioTheme.colors.TextPrimary,
                             modifier = Modifier
                                 .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
                                 .fillMaxWidth(),

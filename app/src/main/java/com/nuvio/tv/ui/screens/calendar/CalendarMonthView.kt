@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.calendar
 
+import com.nuvio.tv.ui.theme.UiEffects
 import android.text.format.DateFormat
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -97,6 +98,7 @@ internal fun CalendarMonthView(
     state: CalendarUiState,
     autoFocus: Boolean,
     onAutoFocused: () -> Unit,
+    onInfoFocused: (NextUpInfo) -> Unit,
     onEpisodeClick: (NextUpInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -181,6 +183,7 @@ internal fun CalendarMonthView(
                 onCellFocused = { date ->
                     selectedEpochDay = date.toEpochDay()
                     focusMemory.target = cellRequesters[date]
+                    state.daysByDate[date]?.items?.firstOrNull()?.let { onInfoFocused(it.info) }
                 },
                 onCellClick = { runCatching { panelRequester.requestFocus() } },
                 modifier = Modifier.weight(1f)
@@ -215,6 +218,7 @@ internal fun CalendarMonthView(
                 onEpisodeClick(info)
             },
             onFocusTarget = { focusMemory.target = it },
+            onInfoFocused = onInfoFocused,
             modifier = Modifier
                 .width(PanelWidth)
                 .fillMaxHeight()
@@ -290,8 +294,11 @@ private fun MonthNavigation(
             onClick = onToday,
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.Secondary,
+                focusedContentColor = NuvioTheme.colors.OnSecondary
             ),
+            scale = ButtonDefaults.scale(focusedScale = 1f),
             modifier = Modifier.reportFocus(todayRequester, onFocusTarget)
         ) {
             Text(text = stringResource(R.string.calendar_today), style = MaterialTheme.typography.labelLarge)
@@ -504,7 +511,7 @@ private fun ArtworkStack(
                         ImageRequest.Builder(context)
                             .data(it)
                             .size(width = widthPx, height = heightPx)
-                            .crossfade(true)
+                            .crossfade(!UiEffects.lightMode.value)
                             .build()
                     }
                 }

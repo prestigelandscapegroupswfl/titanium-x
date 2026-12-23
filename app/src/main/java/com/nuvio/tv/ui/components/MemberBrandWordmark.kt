@@ -80,6 +80,7 @@ fun MemberBrandWordmark(
     drawableOverride: Int? = null
 ) {
     val access = Membership.access
+    val height = height * brandWordmarkScale()
 
     Row(
         modifier = modifier.height(height),

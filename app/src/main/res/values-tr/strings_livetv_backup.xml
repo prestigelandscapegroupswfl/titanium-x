@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NuvioTV fork: Canlı TV yedek dosyası. Çoğu NuvioPlusIPTV'den (GPL-3.0, nuvioplus/dev 7e76e57bb) uyarlandı. -->
+<resources>
+    <string name="iptv_backup_phone_title">NuvioAlpha Canlı TV yedeği</string>
+    <string name="iptv_phone_connected_to">%1$s cihazına bağlı</string>
+    <string name="iptv_backup_phone_save_heading">Yedek kaydet</string>
+    <string name="iptv_backup_phone_save_text">Bu TV’nin Canlı TV kurulumunu ve IPTV hesaplarını telefonuna .nptv dosyası olarak kaydeder.</string>
+    <string name="iptv_backup_phone_save_button">Yedek dosyasını kaydet</string>
+    <string name="iptv_backup_phone_restore_heading">Yedeği geri yükle</string>
+    <string name="iptv_backup_phone_restore_text">TV’ye göndermek için bir .nptv dosyası seç. TV’de onaylayana kadar hiçbir şey değişmez.</string>
+    <string name="iptv_backup_phone_choose_file">Dosya seç</string>
+    <string name="iptv_backup_phone_restore_button">TV’ye gönder</string>
+    <string name="iptv_phone_sending">Gönderiliyor…</string>
+    <string name="iptv_phone_unreachable">TV’ye ulaşılamadı. TV’deki yedek ekranının hâlâ açık olduğundan ve aynı Wi‑Fi ağında olduğundan emin ol.</string>
+    <string name="iptv_phone_not_found">Bulunamadı</string>
+    <string name="iptv_backup_not_a_backup">Bu bir NuvioAlpha Canlı TV yedek dosyası (.nptv) değil.</string>
+    <string name="iptv_backup_private_note">Yedek dosyası liste ve IPTV girişlerini içerir. Telefonunda tut, kimseyle paylaşma.</string>
+    <string name="iptv_phone_network_note">Yalnızca TV’yle aynı Wi‑Fi ağında çalışır. TV’deki ekranı kapatınca bu sayfa çalışmayı bırakır.</string>
+    <string name="iptv_backup_phone_check_tv">Gönderildi. Bitirmek için TV’de Geri yükle’yi seç.</string>
+    <string name="iptv_backup_with_phone">Telefonla yedekle veya geri yükle</string>
+    <string name="iptv_backup_with_phone_hint">Canlı TV listelerini, gruplarını, ayarlarını ve IPTV hesaplarını başka bir TV’ye taşı</string>
+    <string name="iptv_backup_phone_steps">1. Telefonunu bu TV ile aynı Wi-Fi ağına bağla.\n2. Kodu telefonunun kamerasıyla tara.\n3. Yedeği kaydet ya da buraya göndermek için bir yedek dosyası seç.</string>
+    <string name="iptv_settings_phone_address">Kamera yok mu? Bunu telefonuna yaz: %1$s</string>
+    <string name="iptv_backup_no_network">Telefonla yedeklemek için bu TV’yi ev Wi-Fi’ına ya da ağına bağla.</string>
+    <string name="iptv_settings_qr_code">QR kodu</string>
+    <string name="iptv_settings_your_tv">TV’n</string>
+    <string name="iptv_backup_restore_title">Bu yedek geri yüklensin mi?</string>
+    <string name="iptv_backup_restore_message">%1$s cihazından, %2$s tarihli yedek. Bu TV’deki Canlı TV listeleri, grupları, favorileri ve ayarları yedektekilerle değiştirilir; IPTV hesapları eklenir. Listeler ve yayın akışları yeniden indirilir.</string>
+    <string name="iptv_backup_restore_button">Geri yükle</string>
+    <string name="iptv_backup_restored">Yedek geri yüklendi. Listeler indiriliyor.</string>
+    <string name="iptv_backup_restore_failed">Yedek geri yüklenemedi.</string>
+</resources>

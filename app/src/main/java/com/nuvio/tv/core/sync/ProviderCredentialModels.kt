@@ -7,6 +7,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 internal object ProviderCredentialIds {
+    const val TMDB = "tmdb"
     const val MDBLIST = "mdblist"
     const val ANIMESKIP = "animeskip"
 
@@ -44,6 +45,19 @@ internal data class ProviderCredentialSnapshot(
             }
         )
     }
+}
+
+/**
+ * Leaves out a TMDB key that was never set here, so this TV cannot write an empty key over the one
+ * the phone app saved. A key cleared here (still in [baseline]) is kept and does clear the account's.
+ */
+internal fun ProviderCredentialSnapshot.withoutUnsetTmdbKey(
+    baseline: ProviderCredentialSnapshot? = null
+): ProviderCredentialSnapshot {
+    fun ProviderCredentialSnapshot.hasTmdbKey() =
+        values.any { it.provider == ProviderCredentialIds.TMDB && it.value.isNotBlank() }
+    if (hasTmdbKey() || baseline?.hasTmdbKey() == true) return this
+    return copy(values = values.filterNot { it.provider == ProviderCredentialIds.TMDB })
 }
 
 internal fun shouldSeedProviderCredentials(

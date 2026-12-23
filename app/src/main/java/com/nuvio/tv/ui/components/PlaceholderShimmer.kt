@@ -8,14 +8,21 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
+import com.nuvio.tv.ui.theme.UiEffects
 
 private const val PLACEHOLDER_SHIMMER_DISTANCE_PX = 1000f
+/** The band is fully outside the card, so there is nothing to draw. */
+private const val PLACEHOLDER_SHIMMER_OFF = -1f
 private const val PLACEHOLDER_SHIMMER_WIDTH_FRACTION = 0.6f
 private val PLACEHOLDER_SHIMMER_COLOR_STOPS = arrayOf(
     0.0f to Color.Transparent,
@@ -27,9 +34,11 @@ private val PLACEHOLDER_SHIMMER_COLOR_STOPS = arrayOf(
 
 @Composable
 fun rememberPlaceholderShimmerOffsetState(label: String): State<Float> {
+    val lightMode by UiEffects.lightMode.collectAsState()
+    if (lightMode) return remember { mutableFloatStateOf(PLACEHOLDER_SHIMMER_OFF) }
     val shimmerTransition = rememberInfiniteTransition(label = label)
     return shimmerTransition.animateFloat(
-        initialValue = -1f,
+        initialValue = PLACEHOLDER_SHIMMER_OFF,
         targetValue = 2f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1600, easing = LinearEasing),
@@ -50,6 +59,7 @@ fun Modifier.placeholderCardShimmer(
     )
     onDrawBehind {
         backgroundColor?.let { drawRect(color = it) }
+        if (shimmerOffsetState.value <= PLACEHOLDER_SHIMMER_OFF) return@onDrawBehind
         val translateX = shimmerOffsetState.value * PLACEHOLDER_SHIMMER_DISTANCE_PX
         translate(left = translateX) {
             drawRect(

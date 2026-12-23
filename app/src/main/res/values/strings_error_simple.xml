@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="error_simple_no_streams">No sources found for this title.</string>
+    <string name="error_simple_hint_no_streams">Try again later or add another addon.</string>
+    <string name="error_simple_streams_failed">Sources couldn\'t be loaded.</string>
+    <string name="error_simple_no_meta">No information found for this title.</string>
+    <string name="error_simple_meta_failed">This title\'s information couldn\'t be loaded.</string>
+    <string name="error_simple_hint_needs_addon">An addon that supports this title is needed.</string>
+    <string name="error_simple_no_connection">Couldn\'t connect.</string>
+    <string name="error_simple_hint_connection">Check your internet connection and try again.</string>
+    <string name="error_simple_hint_addon">%1$s isn\'t responding. Try again in a moment.</string>
+    <string name="error_simple_details">Details</string>
+    <string name="error_simple_hide_details">Hide details</string>
+</resources>

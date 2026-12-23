@@ -1056,7 +1056,24 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
         }
     }
 
-    when (val subtitleSelection = pending.subtitle) {
+    // Null while the audio is still unknown: the remembered subtitle then waits for a later call.
+    val skipRememberedSubtitle = if (usingSwitchPending) {
+        false
+    } else {
+        skipsRememberedSubtitle(
+            pending.subtitle,
+            _uiState.value.copy(audioTracks = audioTracks, subtitleTracks = subtitleTracks)
+        )
+    }
+    if (skipRememberedSubtitle == true) {
+        Log.d(PlayerRuntimeController.TAG, "TRACK_PREF restore: audio is in the subtitle language, starting without the remembered subtitle")
+        updatedPending = updatedPending.copy(subtitle = null)
+        autoSubtitleSelected = false
+        isUserExplicitSubtitleSelection = false
+        subtitleAddonRestoredByPersistedPreference = false
+    }
+
+    when (val subtitleSelection = pending.subtitle.takeIf { skipRememberedSubtitle == false }) {
         null -> Unit
         PlayerRuntimeController.RememberedSubtitleSelection.Disabled -> {
             val alreadyDisabled = subtitleTracks.none { it.isSelected }
@@ -1179,6 +1196,17 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
         }
         is PlayerRuntimeController.RememberedSubtitleSelection.Addon -> {
             val state = _uiState.value
+            // Picked by the user during this playback: a rebuild, another source or an engine
+            // switch must bring it back. One from an earlier session, or one the app chose
+            // itself for the previous source, gives way to the file's own subtitle.
+            val pickedNow = subtitleSelection !== loadedTrackPreference?.subtitle &&
+                (rememberedTrackPreference?.subtitle as? PlayerRuntimeController.RememberedSubtitleSelection.Addon)
+                    ?.let { it.id == subtitleSelection.id && it.addonName == subtitleSelection.addonName } == true
+            val embeddedStart = if (usingSwitchPending || pickedNow) {
+                EmbeddedSubtitleStart.NONE
+            } else {
+                embeddedSubtitleStart(state.copy(audioTracks = audioTracks, subtitleTracks = subtitleTracks))
+            }
             // Only restore addon subtitle on exact match (same addon + same track ID).
             // Looser matches (same addon + same language, or any addon + same language)
             // should NOT override the normal auto-selection logic which prefers embedded
@@ -1186,7 +1214,19 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
             val addonMatch = state.addonSubtitles.firstOrNull { subtitle ->
                 subtitle.addonName == subtitleSelection.addonName && subtitle.id == subtitleSelection.id
             }
-            if (addonMatch != null) {
+            if (embeddedStart == EmbeddedSubtitleStart.USE) {
+                Log.d(PlayerRuntimeController.TAG, "TRACK_PREF restore: embedded preferred-language subtitle goes ahead of the remembered addon one")
+                // The auto-selection that runs right after this picks the embedded track.
+                updatedPending = updatedPending.copy(subtitle = null)
+                autoSubtitleSelected = false
+                isUserExplicitSubtitleSelection = false
+                subtitleAddonRestoredByPersistedPreference = false
+            } else if (embeddedStart == EmbeddedSubtitleStart.WAIT) {
+                Log.d(PlayerRuntimeController.TAG, "TRACK_PREF restore: addon subtitle waits for the file's own tracks")
+                autoSubtitleSelected = true
+                isUserExplicitSubtitleSelection = true
+                subtitleAddonRestoredByPersistedPreference = true
+            } else if (addonMatch != null) {
                 logSwitchTrace(
                     stage = "restore-subtitle-addon",
                     message = "result=match addonId=${addonMatch.id} addonLang=${addonMatch.lang} addon=${addonMatch.addonName}"
@@ -1282,6 +1322,69 @@ internal fun PlayerRuntimeController.applyPersistedTrackPreference(
         )
         persistedTrackPreference = normalizedPending
     }
+}
+
+internal enum class EmbeddedSubtitleStart {
+    /** The file has a regular subtitle in the preferred language: start with it. */
+    USE,
+
+    /** The file's tracks are not known yet. */
+    WAIT,
+
+    /** Nothing in the file to start with, or the setting is off. */
+    NONE
+}
+
+/** Whether the file's own subtitle goes ahead of the add-on subtitle remembered for this title. */
+internal fun PlayerRuntimeController.embeddedSubtitleStart(state: PlayerUiState): EmbeddedSubtitleStart {
+    if (!state.subtitleStyle.startWithEmbedded) return EmbeddedSubtitleStart.NONE
+    val target = subtitleLanguageTargets().firstOrNull() ?: return EmbeddedSubtitleStart.NONE
+    if (!hasScannedTextTracksOnce) return EmbeddedSubtitleStart.WAIT
+    val index = findBestInternalSubtitleTrackIndex(
+        subtitleTracks = state.subtitleTracks,
+        targets = listOf(target),
+        normalOnly = true
+    )
+    if (index < 0) return EmbeddedSubtitleStart.NONE
+    if (state.subtitleStyle.useForcedSubtitles || state.subtitleStyle.startWithoutWhenAudioMatches) {
+        // With audio already in the subtitle language, auto-selection only looks for forced ones, or for none.
+        val audio = selectedAudioTrackForSubtitleMatching(state)
+            ?: return if (state.audioTracks.isEmpty()) EmbeddedSubtitleStart.NONE else EmbeddedSubtitleStart.WAIT
+        if (audioMatchesSubtitleTargetForForced(audio, target)) return EmbeddedSubtitleStart.NONE
+    }
+    return EmbeddedSubtitleStart.USE
+}
+
+/**
+ * Whether playback starts with no subtitle because the audio is already in the preferred subtitle
+ * language. Null while the selected audio track is not known yet.
+ */
+internal fun PlayerRuntimeController.startsWithoutSubtitle(state: PlayerUiState): Boolean? {
+    if (!state.subtitleStyle.startWithoutWhenAudioMatches) return false
+    val target = subtitleLanguageTargets().firstOrNull() ?: return false
+    val audio = selectedAudioTrackForSubtitleMatching(state)
+        ?: return if (state.audioTracks.isEmpty() && hasScannedTextTracksOnce) false else null
+    return audioMatchesSubtitleTargetForForced(audio, target)
+}
+
+/**
+ * Same question for a subtitle remembered from an earlier session. One picked during this playback
+ * stays, and so does one in another language than the audio.
+ */
+internal fun PlayerRuntimeController.skipsRememberedSubtitle(
+    remembered: PlayerRuntimeController.RememberedSubtitleSelection?,
+    state: PlayerUiState
+): Boolean? {
+    val language = when (remembered) {
+        is PlayerRuntimeController.RememberedSubtitleSelection.Internal -> remembered.track.language
+        is PlayerRuntimeController.RememberedSubtitleSelection.Addon -> remembered.language
+        else -> null
+    } ?: return false
+    val target = subtitleLanguageTargets().firstOrNull() ?: return false
+    if (!PlayerSubtitleUtils.matchesLanguageCode(language, target)) return false
+    val pickedNow = remembered !== loadedTrackPreference?.subtitle &&
+        rememberedTrackPreference?.subtitle == remembered
+    return if (pickedNow) false else startsWithoutSubtitle(state)
 }
 
 internal fun PlayerRuntimeController.subtitleLanguageTargets(): List<String> {
@@ -1717,6 +1820,23 @@ internal fun PlayerRuntimeController.tryAutoSelectPreferredSubtitleFromAvailable
 
         if (!hasBetterAddonMatch) return
     }
+    when (startsWithoutSubtitle(state)) {
+        null -> {
+            Log.d(PlayerRuntimeController.TAG, "AUTO_SUB defer: selected audio track unknown")
+            return
+        }
+        true -> {
+            // Runs on every mpv tick: once subtitles are off there is nothing left to do.
+            val subtitleActive = state.selectedAddonSubtitle != null || state.selectedSubtitleTrackIndex >= 0
+            if (!autoSubtitleSelected || subtitleActive) {
+                Log.d(PlayerRuntimeController.TAG, "AUTO_SUB stop: audio is in the subtitle language, starting without subtitles")
+                autoSubtitleSelected = true
+                disableSubtitles()
+            }
+            return
+        }
+        false -> Unit
+    }
     val selectedAudioTrack = selectedAudioTrackForSubtitleMatching(state)
     val useForcedSubtitles = state.subtitleStyle.useForcedSubtitles
     val forcedTarget = when {
@@ -2014,10 +2134,12 @@ internal fun PlayerRuntimeController.applySubtitlePreferences(preferred: String,
             val userDisabledSubtitles = autoSubtitleSelected &&
                     _uiState.value.selectedSubtitleTrackIndex == -1 &&
                     _uiState.value.selectedAddonSubtitle == null
-            // Suppress ExoPlayer auto-select when forced mode is active —
+            // Suppress ExoPlayer auto-select when the choice depends on the audio —
             // our custom logic handles track selection.
-            val useForcedSubtitles = _uiState.value.subtitleStyle.useForcedSubtitles
-            val shouldSuppressExoAutoSelect = useForcedSubtitles && !autoSubtitleSelected
+            val dependsOnAudio = _uiState.value.subtitleStyle.let {
+                it.useForcedSubtitles || it.startWithoutWhenAudioMatches
+            }
+            val shouldSuppressExoAutoSelect = dependsOnAudio && !autoSubtitleSelected
             // Add-on sidecar and external libass subtitles render outside Media3 with TEXT disabled;
             // re-enabling it would bring an embedded subtitle back next to them.
             val addonRendersOutsideMedia3 =

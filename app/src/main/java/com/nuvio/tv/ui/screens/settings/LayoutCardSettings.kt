@@ -65,16 +65,12 @@ import com.nuvio.tv.domain.model.CardDepthSurface
 import com.nuvio.tv.domain.model.ContinueWatchingCardStyle
 import com.nuvio.tv.domain.model.ContinueWatchingClickAction
 import com.nuvio.tv.domain.model.ContinueWatchingSortMode
-import com.nuvio.tv.domain.model.DEFAULT_CARD_DEPTH_EDGE_COVERAGE
-import com.nuvio.tv.domain.model.DEFAULT_CARD_DEPTH_EDGE_STRENGTH
-import com.nuvio.tv.domain.model.DEFAULT_CARD_DEPTH_SHEEN_STRENGTH
 import com.nuvio.tv.domain.model.FocusedPosterTrailerPlaybackTarget
 import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.ui.components.CardCwStylePreview
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.PosterCwStylePreview
 import com.nuvio.tv.ui.components.WideCwStylePreview
-import com.nuvio.tv.ui.components.cardDepthVisual
 
 @Composable
 internal fun LayoutContinueWatchingSection(
@@ -203,7 +199,8 @@ internal fun LayoutContinueWatchingSection(
 
 internal fun LayoutSettingsUiState.focusedPosterHasOptions(): Boolean {
     val modernLandscape = selectedLayout == HomeLayout.MODERN && modernLandscapePostersEnabled
-    return selectedLayout != HomeLayout.GRID && (!modernLandscape || AppFeaturePolicy.inAppTrailerPlaybackEnabled)
+    // Only the expand-on-focus options live here now; the trailer ones are in "Fragmanlar".
+    return selectedLayout != HomeLayout.GRID && !modernLandscape
 }
 
 @Composable
@@ -211,11 +208,7 @@ internal fun LayoutFocusedPosterSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
-    val isModern = uiState.selectedLayout == HomeLayout.MODERN
-    val isLandscapeActive = uiState.modernLandscapePostersEnabled
-    val isModernLandscape = isModern && isLandscapeActive
-    val showAutoplayRow = AppFeaturePolicy.inAppTrailerPlaybackEnabled &&
-        (uiState.focusedPosterBackdropExpandEnabled || isModernLandscape)
+    val isModernLandscape = uiState.selectedLayout == HomeLayout.MODERN && uiState.modernLandscapePostersEnabled
 
     if (!isModernLandscape) {
         SettingsToggleRow(
@@ -239,54 +232,6 @@ internal fun LayoutFocusedPosterSection(
                     onEvent(LayoutSettingsEvent.SetFocusedPosterBackdropExpandDelaySeconds(seconds))
                 }
             )
-        }
-    }
-
-    if (showAutoplayRow) {
-        SettingsToggleRow(
-            title = stringResource(
-                if (isModern) R.string.layout_autoplay_trailer else R.string.layout_autoplay_trailer_expanded
-            ),
-            subtitle = stringResource(
-                when {
-                    AppFeaturePolicy.youTubeTrailerPlaybackEnabled ->
-                        if (isModern) R.string.layout_autoplay_trailer_sub else R.string.layout_autoplay_trailer_expanded_sub
-                    isModern -> R.string.layout_autoplay_trailer_sub_direct_only
-                    else -> R.string.layout_autoplay_trailer_expanded_sub_direct_only
-                }
-            ),
-            checked = uiState.focusedPosterBackdropTrailerEnabled,
-            onToggle = {
-                onEvent(LayoutSettingsEvent.SetFocusedPosterBackdropTrailerEnabled(!uiState.focusedPosterBackdropTrailerEnabled))
-            }
-        )
-        if (uiState.focusedPosterBackdropTrailerEnabled) {
-            SettingsToggleRow(
-                title = stringResource(R.string.layout_trailer_muted),
-                subtitle = stringResource(
-                    if (isModern) R.string.layout_trailer_muted_sub_preview else R.string.layout_trailer_muted_sub_expanded
-                ),
-                checked = uiState.focusedPosterBackdropTrailerMuted,
-                onToggle = {
-                    onEvent(LayoutSettingsEvent.SetFocusedPosterBackdropTrailerMuted(!uiState.focusedPosterBackdropTrailerMuted))
-                }
-            )
-            SettingsToggleRow(
-                title = stringResource(R.string.layout_trailer_continue_in_details),
-                subtitle = stringResource(R.string.layout_trailer_continue_in_details_sub),
-                checked = uiState.focusedPosterTrailerContinueInDetails,
-                onToggle = {
-                    onEvent(LayoutSettingsEvent.SetFocusedPosterTrailerContinueInDetails(!uiState.focusedPosterTrailerContinueInDetails))
-                }
-            )
-            if (isModern) {
-                ModernTrailerPlaybackTargetRow(
-                    selectedTarget = uiState.focusedPosterBackdropTrailerPlaybackTarget,
-                    onTargetSelected = { target ->
-                        onEvent(LayoutSettingsEvent.SetFocusedPosterBackdropTrailerPlaybackTarget(target))
-                    }
-                )
-            }
         }
     }
 }
@@ -332,6 +277,15 @@ internal fun LayoutPosterCardSection(
             onEvent(LayoutSettingsEvent.SetModernLandscapePostersEnabled(!uiState.modernLandscapePostersEnabled))
         }
     )
+    if (uiState.selectedLayout == HomeLayout.MODERN && uiState.customRowOrientationCount > 0) {
+        SettingsActionRow(
+            title = stringResource(R.string.layout_row_orientations_reset),
+            subtitle = stringResource(R.string.layout_row_orientations_reset_sub, uiState.customRowOrientationCount),
+            onClick = { onEvent(LayoutSettingsEvent.ClearRowPosterOrientations) }
+        )
+    }
+    // Light mode, clock, page transitions, description lengths and "exit to home" moved to
+    // Gelişmiş, Görünüm, Ana sayfa / Detay and Oynatma; the accent colour lives in Görünüm.
     SettingsToggleRow(
         title = stringResource(R.string.layout_always_show_landscape_clearlogo),
         subtitle = stringResource(R.string.layout_always_show_landscape_clearlogo_sub),
@@ -348,6 +302,8 @@ internal fun LayoutPosterCardSection(
         text = stringResource(R.string.layout_reset_default),
         onClick = { onEvent(LayoutSettingsEvent.ResetPosterCardStyle) }
     )
+    SettingsSectionLabel(text = stringResource(R.string.settings_card_depth_title))
+    LayoutCardDepthSection(uiState, onEvent)
 }
 
 @Composable
@@ -355,35 +311,15 @@ internal fun LayoutCardDepthSection(
     uiState: LayoutSettingsUiState,
     onEvent: (LayoutSettingsEvent) -> Unit
 ) {
-    var showFineTuneDialog by rememberSaveable { mutableStateOf(false) }
-
     CardDepthStyleControls(
         style = uiState.cardDepthStyle,
         onEnabledChange = { enabled -> onEvent(LayoutSettingsEvent.SetCardDepthEnabled(enabled)) },
-        onEdgeStrengthChange = { strength -> onEvent(LayoutSettingsEvent.SetCardDepthEdgeStrength(strength)) },
-        onSheenStrengthChange = { strength -> onEvent(LayoutSettingsEvent.SetCardDepthSheenStrength(strength)) },
-        onEdgeCoverageChange = { coverage -> onEvent(LayoutSettingsEvent.SetCardDepthEdgeCoverage(coverage)) },
+        onStrengthChange = { strength -> onEvent(LayoutSettingsEvent.SetCardDepthSheenStrength(strength)) },
         onSurfaceEnabledChange = { surface, enabled ->
             onEvent(LayoutSettingsEvent.SetCardDepthSurfaceEnabled(surface, enabled))
         },
-        onFineTune = { showFineTuneDialog = true },
         onReset = { onEvent(LayoutSettingsEvent.ResetCardDepthStyle) }
     )
-
-    if (showFineTuneDialog) {
-        CardDepthFineTuneDialog(
-            style = uiState.cardDepthStyle,
-            onEdgeStrengthChange = { strength -> onEvent(LayoutSettingsEvent.SetCardDepthEdgeStrength(strength)) },
-            onSheenStrengthChange = { strength -> onEvent(LayoutSettingsEvent.SetCardDepthSheenStrength(strength)) },
-            onEdgeCoverageChange = { coverage -> onEvent(LayoutSettingsEvent.SetCardDepthEdgeCoverage(coverage)) },
-            onReset = {
-                onEvent(LayoutSettingsEvent.SetCardDepthEdgeStrength(DEFAULT_CARD_DEPTH_EDGE_STRENGTH))
-                onEvent(LayoutSettingsEvent.SetCardDepthSheenStrength(DEFAULT_CARD_DEPTH_SHEEN_STRENGTH))
-                onEvent(LayoutSettingsEvent.SetCardDepthEdgeCoverage(DEFAULT_CARD_DEPTH_EDGE_COVERAGE))
-            },
-            onDismiss = { showFineTuneDialog = false }
-        )
-    }
 }
 
 @Composable
@@ -430,6 +366,7 @@ internal fun LayoutCustomPosterSection(
             CustomPosterScreen.LIBRARY to R.string.layout_custom_poster_screen_library,
             CustomPosterScreen.SEARCH to R.string.layout_custom_poster_screen_search,
             CustomPosterScreen.DETAILS to R.string.layout_custom_poster_screen_details,
+            CustomPosterScreen.PLAYER_INFO_PANEL to R.string.layout_custom_poster_screen_info_panel,
             CustomPosterScreen.TV_RECOMMENDATIONS to R.string.layout_custom_poster_screen_tv_recommendations
         ).forEach { (screen, label) ->
             val enabled = screen in uiState.customPosterEnabledScreens
@@ -601,7 +538,7 @@ private fun ContinueWatchingSortModeDialog(
 }
 
 @Composable
-private fun ModernTrailerPlaybackTargetRow(
+internal fun ModernTrailerPlaybackTargetRow(
     selectedTarget: FocusedPosterTrailerPlaybackTarget,
     onTargetSelected: (FocusedPosterTrailerPlaybackTarget) -> Unit
 ) {
@@ -652,32 +589,18 @@ private fun ModernTrailerPlaybackTargetRow(
     }
 }
 
+/**
+ * The depth effect as Nuvio Legacy has it since 2.0.5: the focus light on the focused card, with
+ * one control, its strength. The cards it applies to stay selectable.
+ */
 @Composable
 private fun CardDepthStyleControls(
     style: CardDepthStyle,
     onEnabledChange: (Boolean) -> Unit,
-    onEdgeStrengthChange: (Int) -> Unit,
-    onSheenStrengthChange: (Int) -> Unit,
-    onEdgeCoverageChange: (Int) -> Unit,
+    onStrengthChange: (Int) -> Unit,
     onSurfaceEnabledChange: (CardDepthSurface, Boolean) -> Unit,
-    onFineTune: () -> Unit,
     onReset: () -> Unit
 ) {
-    val edgeOptions = listOf(
-        PresetOption(stringResource(R.string.settings_card_depth_edge_subtle), 28),
-        PresetOption(stringResource(R.string.settings_card_depth_edge_balanced), 42),
-        PresetOption(stringResource(R.string.settings_card_depth_edge_bold), 56)
-    )
-    val sheenOptions = listOf(
-        PresetOption(stringResource(R.string.settings_card_depth_sheen_off), 0),
-        PresetOption(stringResource(R.string.settings_card_depth_sheen_soft), 10),
-        PresetOption(stringResource(R.string.settings_card_depth_sheen_bright), 16)
-    )
-    val coverageOptions = listOf(
-        PresetOption(stringResource(R.string.settings_card_depth_coverage_top), 0),
-        PresetOption(stringResource(R.string.settings_card_depth_coverage_half), 50),
-        PresetOption(stringResource(R.string.settings_card_depth_coverage_full), 100)
-    )
     val surfaces = listOf(
         stringResource(R.string.settings_card_depth_surface_posters) to CardDepthSurface.POSTERS,
         stringResource(R.string.settings_card_depth_surface_continue_watching) to CardDepthSurface.CONTINUE_WATCHING,
@@ -698,29 +621,15 @@ private fun CardDepthStyleControls(
         )
 
         if (style.enabled) {
-            OptionRow(
-                title = stringResource(R.string.settings_card_depth_edge),
-                selectedValue = style.edgeStrength,
-                options = edgeOptions,
-                onSelected = onEdgeStrengthChange
-            )
-            OptionRow(
-                title = stringResource(R.string.settings_card_depth_sheen),
-                selectedValue = style.sheenStrength,
-                options = sheenOptions,
-                onSelected = onSheenStrengthChange
-            )
-            OptionRow(
-                title = stringResource(R.string.settings_card_depth_edge_coverage),
-                selectedValue = style.edgeCoverage,
-                options = coverageOptions,
-                onSelected = onEdgeCoverageChange
-            )
-            SettingsActionRow(
-                title = stringResource(R.string.settings_card_depth_fine_tune),
-                subtitle = stringResource(R.string.settings_card_depth_fine_tune_hint_tv),
-                onClick = onFineTune,
-                trailingIcon = Icons.Default.Tune
+            SliderSettingsItem(
+                title = stringResource(R.string.settings_card_depth_strength),
+                subtitle = stringResource(R.string.settings_card_depth_strength_hint),
+                value = style.sheenStrength,
+                valueText = "${style.sheenStrength}%",
+                minValue = 0,
+                maxValue = 100,
+                step = 5,
+                onValueChange = onStrengthChange
             )
             SettingsSectionLabel(text = stringResource(R.string.settings_card_depth_apply_to))
             surfaces.forEach { (title, surface) ->
@@ -740,141 +649,6 @@ private fun CardDepthStyleControls(
             onClick = onReset
         )
     }
-}
-
-@Composable
-private fun CardDepthFineTuneDialog(
-    style: CardDepthStyle,
-    onEdgeStrengthChange: (Int) -> Unit,
-    onSheenStrengthChange: (Int) -> Unit,
-    onEdgeCoverageChange: (Int) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val initialFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        initialFocusRequester.requestFocus()
-    }
-
-    NuvioDialog(
-        onDismiss = onDismiss,
-        title = stringResource(R.string.settings_card_depth_fine_tune_title),
-        subtitle = stringResource(R.string.settings_card_depth_fine_tune_hint_tv),
-        width = 680.dp,
-        usePlatformDefaultWidth = false
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            CardDepthPreview(
-                style = style,
-                modifier = Modifier
-                    .width(260.dp)
-                    .aspectRatio(2f / 3f)
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-            ) {
-                SliderSettingsItem(
-                    title = stringResource(R.string.settings_card_depth_edge_value),
-                    value = style.edgeStrength.coerceAtMost(70),
-                    valueText = "${style.edgeStrength}%",
-                    minValue = 0,
-                    maxValue = 70,
-                    step = 1,
-                    onValueChange = onEdgeStrengthChange,
-                    modifier = Modifier.focusRequester(initialFocusRequester)
-                )
-                SliderSettingsItem(
-                    title = stringResource(R.string.settings_card_depth_sheen_value),
-                    value = style.sheenStrength.coerceAtMost(25),
-                    valueText = "${style.sheenStrength}%",
-                    minValue = 0,
-                    maxValue = 25,
-                    step = 1,
-                    onValueChange = onSheenStrengthChange
-                )
-                SliderSettingsItem(
-                    title = stringResource(R.string.settings_card_depth_coverage_value),
-                    value = style.edgeCoverage,
-                    valueText = "${style.edgeCoverage}%",
-                    minValue = 0,
-                    maxValue = 100,
-                    step = 1,
-                    onValueChange = onEdgeCoverageChange
-                )
-                CardDepthResetButton(
-                    onClick = onReset,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CardDepthResetButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(SettingsSecondaryCardRadius)
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        shape = ButtonDefaults.shape(shape = shape),
-        colors = ButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.Background,
-            focusedContainerColor = NuvioTheme.colors.Background
-        ),
-        border = ButtonDefaults.border(
-            border = Border(
-                border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                shape = shape
-            ),
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = shape
-            )
-        )
-    ) {
-        Text(
-            text = stringResource(R.string.layout_reset_default),
-            style = MaterialTheme.typography.titleMedium,
-            color = NuvioTheme.colors.TextPrimary
-        )
-    }
-}
-
-@Composable
-private fun CardDepthPreview(
-    style: CardDepthStyle,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(NuvioTheme.radii.lg)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF33415C),
-                        Color(0xFF232D42),
-                        Color(0xFF141A28)
-                    )
-                )
-            )
-            .cardDepthVisual(
-                shape = shape,
-                edgeStrength = style.edgeStrength.toFloat(),
-                sheenStrength = style.sheenStrength.toFloat(),
-                edgeCoverage = style.edgeCoverage.toFloat()
-            )
-    )
 }
 
 @Composable
@@ -934,4 +708,18 @@ private fun ValueChip(
 private data class PresetOption(
     val label: String,
     val value: Int
+)
+
+internal fun com.nuvio.tv.core.layout.DescriptionLength.next(): com.nuvio.tv.core.layout.DescriptionLength {
+    val all = com.nuvio.tv.core.layout.DescriptionLength.entries
+    return all[(ordinal + 1) % all.size]
+}
+
+@Composable
+internal fun com.nuvio.tv.core.layout.DescriptionLength.label(): String = stringResource(
+    when (this) {
+        com.nuvio.tv.core.layout.DescriptionLength.OFF -> R.string.layout_description_off
+        com.nuvio.tv.core.layout.DescriptionLength.SHORT -> R.string.layout_description_short
+        com.nuvio.tv.core.layout.DescriptionLength.LONG -> R.string.layout_description_long
+    }
 )

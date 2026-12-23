@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -28,9 +30,14 @@ import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.focus.FocusRequester
@@ -90,6 +97,14 @@ internal fun ModernHomeRowsList(
     onFastScrollingChanged: (Boolean) -> Unit,
     contentFocusRequester: FocusRequester,
     rowsViewportHeight: Dp,
+    /** Height of the rows list. It never changes with focus: a resize would move the rows on a
+     *  second clock beside the scroll spring (that was the jump between hero and expand rows). */
+    listHeight: () -> Dp = { rowsViewportHeight },
+    /** The band at the top of the list that the hero owns: rows rest below it and are cut at it. */
+    heroBand: Dp = 0.dp,
+    /** 0 = hero shown, 1 = a hero-hiding row (expanding / spotlight) holds focus. Animated with
+     *  the same spring as the scroll; it cross-fades the hero band (hero out, rows in), Legacy's one clock. */
+    expandProgress: () -> Float = { 0f },
     catalogBottomPadding: Dp,
     verticalRowBringIntoViewSpec: BringIntoViewSpec,
     onRowItemFocusedInternal: (String, Int, Boolean) -> Unit,
@@ -101,8 +116,10 @@ internal fun ModernHomeRowsList(
     onRequestLazyCatalogLoad: (String) -> Unit,
     onBackdropInteraction: () -> Unit,
     onExpandedCatalogFocusKeyChange: (String?) -> Unit,
+    onShowAllFocused: () -> Unit = {},
     isCatalogItemWatched: (MetaPreview) -> Boolean,
     onCatalogItemLongPress: (MetaPreview, String) -> Unit,
+    onCatalogRowLongPress: (String) -> Unit = {},
     onItemFocus: (MetaPreview) -> Unit,
     onPreloadAdjacentItem: (MetaPreview) -> Unit,
     enrichedCardArtStore: EnrichedCardArtStore,
@@ -148,6 +165,7 @@ internal fun ModernHomeRowsList(
     onFocusedHeroMediaNonceChange: (Int) -> Unit,
     onExpansionInteractionNonceChange: (Int) -> Unit,
     blockLeftOnFirstExpandedItem: Boolean = false,
+    onUpFromFirstRow: (() -> Boolean)? = null,
     modifier: Modifier = Modifier
 ) {
     // Unwrap StableRef wrappers for internal use (not passed to child composables)
@@ -193,8 +211,9 @@ internal fun ModernHomeRowsList(
                         for (i in 0 until minOf(prefetchItemsPerRow, row.items.list.size)) {
                             val item = row.items.list[i]
                             val url = item.imageUrl ?: continue
+                            val rowLandscape = row.useLandscapePosters ?: useLandscapePosters
                             val metrics = item.catalogCardRequestMetrics(
-                                useLandscapePosters = useLandscapePosters,
+                                useLandscapePosters = rowLandscape,
                                 portraitCardWidth = portraitCatalogCardWidth,
                                 portraitCardHeight = portraitCatalogCardHeight,
                                 landscapeCardWidth = landscapeCatalogCardWidth,
@@ -203,7 +222,7 @@ internal fun ModernHomeRowsList(
                             val wPx = with(density) { metrics.width.roundToPx() }
                             val hPx = with(density) { metrics.height.roundToPx() }
                             if (wPx <= 0 || hPx <= 0) continue
-                            val landscapeCustomPoster = useLandscapePosters && !alwaysShowLandscapeClearlogo &&
+                            val landscapeCustomPoster = rowLandscape && !alwaysShowLandscapeClearlogo &&
                                 !item.metaPreview?.landscapePoster.isNullOrBlank()
                             val cacheKey = cardImageMemoryCacheKey(url, wPx, hPx, item.cardImageFallbackUrl(landscapeCustomPoster))
                             if (verticalPrefetchImageLoader.memoryCache?.get(cacheKey) != null) continue
@@ -279,7 +298,12 @@ internal fun ModernHomeRowsList(
         targetOffset = sharedPlaceholderShimmerOffsetState
     )
     val lastRapidNavRowKeyRef = remember { arrayOfNulls<String>(1) }
+    val rowSizes by com.nuvio.tv.core.layout.RowSizes.state.collectAsState()
+    val rowSizeKeyPrefix = LocalRowSizeKeyPrefix.current
     val rowFadeDistancePx = with(LocalDensity.current) { 160.dp.toPx() }
+    val heroBandPx = with(LocalDensity.current) { heroBand.toPx() }
+    val heroBandPaint = remember { androidx.compose.ui.graphics.Paint() }
+    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
 
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalRowBringIntoViewSpec,
@@ -291,9 +315,35 @@ internal fun ModernHomeRowsList(
             modifier = modifier
                 .fillMaxWidth()
                 .recompositionHighlighter()
-                .height(rowsViewportHeight)
+                .layout { measurable, constraints ->
+                    val heightPx = listHeight().roundToPx()
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = heightPx, maxHeight = heightPx)
+                    )
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
                 .padding(bottom = catalogBottomPadding)
                 .clipToBounds()
+                // The hero band is cross-faded, never wiped: below the band the rows are drawn
+                // as they are; inside it they fade in as the hero fades out (same spring). A
+                // moving cut line read as the hero sliding in from the top and tore rows apart.
+                .drawWithContent {
+                    // A large timeline row's title reaches a little into the band; that strip is
+                    // empty in the hero.
+                    val band = (heroBandPx - LARGE_TIMELINE_ROW_LIFT.toPx()).coerceAtLeast(0f)
+                    val progress = expandProgress().coerceIn(0f, 1f)
+                    clipRect(top = band) { this@drawWithContent.drawContent() }
+                    if (progress > 0.001f && band > 0f) {
+                        clipRect(bottom = band) {
+                            drawIntoCanvas { canvas ->
+                                heroBandPaint.alpha = progress
+                                canvas.saveLayer(Rect(0f, 0f, size.width, band), heroBandPaint)
+                                this@drawWithContent.drawContent()
+                                canvas.restore()
+                            }
+                        }
+                    }
+                }
                 .focusRequester(contentFocusRequester)
                 .focusProperties {
                     onEnter = {
@@ -303,6 +353,12 @@ internal fun ModernHomeRowsList(
                 .onPreviewKeyEvent { event ->
                     val firstRowKey = carouselRows.list.firstOrNull()?.key
                     val lastRowKey = carouselRows.list.lastOrNull()?.key
+                    if (event.type == KeyEventType.KeyDown &&
+                        event.key == Key.DirectionUp &&
+                        onUpFromFirstRow != null &&
+                        (activeRowKey.value ?: firstRowKey) == firstRowKey &&
+                        onUpFromFirstRow()
+                    ) return@onPreviewKeyEvent true
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.DirectionUp &&
                         effectiveExpandEnabled &&
@@ -372,7 +428,7 @@ internal fun ModernHomeRowsList(
                         }
                     },
                 ),
-            contentPadding = PaddingValues(bottom = rowsViewportHeight),
+            contentPadding = PaddingValues(top = heroBand, bottom = rowsViewportHeight),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xl)
         ) {
             itemsIndexed(
@@ -444,13 +500,34 @@ internal fun ModernHomeRowsList(
                         }
                     }
                 }
+                // Small / medium / large, picked from the row's long-press menu.
+                val rowSizeScale = rowSizes[rowSizeKeyPrefix + row.key]?.scale ?: 1f
+                // Portrait cards are the tallest: large ones grow only as far as the screen has room
+                // under them, a timeline's line and years included.
+                val isLargeTimeline = row.isLargePortraitTimeline(rowSizes[rowSizeKeyPrefix + row.key], useLandscapePosters)
+                val portraitSizeScale = if (rowSizeScale > 1f) {
+                    val below = if (isLargeTimeline) {
+                        TIMELINE_COMPACT_STRIP_HEIGHT + LARGE_TIMELINE_BOTTOM_MARGIN - LARGE_TIMELINE_ROW_LIFT
+                    } else {
+                        LARGE_ROW_BOTTOM_MARGIN
+                    }
+                    val room = screenHeightDp - heroBand - MODERN_ROW_HEADER_FOCUS_INSET - below
+                    minOf(rowSizeScale, room / portraitCatalogCardHeight).coerceAtLeast(1f)
+                } else {
+                    rowSizeScale
+                }
+                val isExpandRow = row.decoration == com.nuvio.tv.domain.model.HomeRowDecoration.EXPAND
+                val expandCardHeight = screenHeightDp * EXPAND_ROW_CARD_HEIGHT_FRACTION
+                val isSpotlightRow = row.decoration == com.nuvio.tv.domain.model.HomeRowDecoration.SPOTLIGHT
+                val spotlightCardHeight = screenHeightDp * SPOTLIGHT_ROW_CARD_HEIGHT_FRACTION
                 val rowBottomPx = remember { mutableFloatStateOf(Float.MAX_VALUE) }
                 Box(
                     modifier = Modifier
                         .onPlaced { rowBottomPx.floatValue = it.positionInParent().y + it.size.height }
                         .graphicsLayer {
-                            val visible = (rowBottomPx.floatValue / rowFadeDistancePx).coerceIn(0f, 1f)
-                            alpha = visible * visible
+                            val progress = expandProgress()
+                            val visible = ((rowBottomPx.floatValue - heroBandPx) / rowFadeDistancePx).coerceIn(0f, 1f)
+                            alpha = visible * visible + (1f - visible * visible) * progress
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         }
                 ) {
@@ -470,23 +547,36 @@ internal fun ModernHomeRowsList(
                         pendingRowFocusNonce = pendingRowFocusNonce,
                         onPendingRowFocusCleared = onPendingRowFocusCleared,
                         onRowItemFocused = stableOnRowItemFocused,
-                        useLandscapePosters = useLandscapePosters,
+                        // Spotlight cards use the landscape treatment (art + logo + genres), cut to 4:5.
+                        useLandscapePosters = when {
+                            isExpandRow -> false
+                            isSpotlightRow -> true
+                            else -> row.useLandscapePosters ?: useLandscapePosters
+                        },
                         alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
                         showLabels = showLabels,
                         posterCardCornerRadius = posterCardCornerRadius,
                         focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
-                        effectiveExpandEnabled = effectiveExpandEnabled,
-                        effectiveAutoplayEnabled = effectiveAutoplayEnabled,
-                        trailerPlaybackTarget = trailerPlaybackTarget,
+                        // Expanding-poster rows always widen and play the trailer in the card. Spotlight
+                        // cards play it inside the card too; their "expanded" width is their own, so they
+                        // do not grow.
+                        effectiveExpandEnabled = effectiveExpandEnabled || isExpandRow || isSpotlightRow,
+                        effectiveAutoplayEnabled = effectiveAutoplayEnabled || isExpandRow || isSpotlightRow,
+                        trailerPlaybackTarget = if (isExpandRow || isSpotlightRow) FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD else trailerPlaybackTarget,
                         expandedCatalogFocusKey = expandedCatalogFocusKey,
                         expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,
                         expandedTrailerPreviewAudioUrl = expandedTrailerPreviewAudioUrl,
-                        portraitCatalogCardWidth = portraitCatalogCardWidth,
-                        portraitCatalogCardHeight = portraitCatalogCardHeight,
-                        landscapeCatalogCardWidth = landscapeCatalogCardWidth,
-                        landscapeCatalogCardHeight = landscapeCatalogCardHeight,
-                        continueWatchingCardWidth = continueWatchingCardWidth,
-                        continueWatchingCardHeight = continueWatchingCardHeight,
+                        portraitCatalogCardWidth = if (isExpandRow) {
+                            expandCardHeight * (portraitCatalogCardWidth / portraitCatalogCardHeight)
+                        } else {
+                            portraitCatalogCardWidth * portraitSizeScale
+                        },
+                        portraitCatalogCardHeight = if (isExpandRow) expandCardHeight else portraitCatalogCardHeight * portraitSizeScale,
+                        compactTimeline = isLargeTimeline,
+                        landscapeCatalogCardWidth = if (isSpotlightRow) spotlightCardHeight * SPOTLIGHT_CARD_ASPECT else landscapeCatalogCardWidth * rowSizeScale,
+                        landscapeCatalogCardHeight = if (isSpotlightRow) spotlightCardHeight else landscapeCatalogCardHeight * rowSizeScale,
+                        continueWatchingCardWidth = continueWatchingCardWidth * rowSizeScale,
+                        continueWatchingCardHeight = continueWatchingCardHeight * rowSizeScale,
                         blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                         useEpisodeThumbnails = useEpisodeThumbnails,
                         continueWatchingCardStyle = continueWatchingCardStyle,
@@ -495,6 +585,7 @@ internal fun ModernHomeRowsList(
                         onContinueWatchingOptions = stableOnContinueWatchingOptions,
                         isCatalogItemWatched = isCatalogItemWatched,
                         onCatalogItemLongPress = onCatalogItemLongPress,
+                        onCatalogRowLongPress = onCatalogRowLongPress,
                         onItemFocus = onItemFocus,
                         onPreloadAdjacentItem = onPreloadAdjacentItem,
                         enrichedCardArtStore = enrichedCardArtStore,
@@ -505,6 +596,12 @@ internal fun ModernHomeRowsList(
                         onLoadMoreCatalog = onLoadMoreCatalog,
                         onBackdropInteraction = onBackdropInteraction,
                         onExpandedCatalogFocusKeyChange = onExpandedCatalogFocusKeyChange,
+                        // No title behind it: drop the selection (no expansion, no trailer).
+                        onShowAllFocused = {
+                            onShowAllFocused()
+                            onFocusedCatalogSelectionChange(null)
+                            onExpandedCatalogFocusKeyChange(null)
+                        },
                         sharedPlaceholderShimmerOffsetState = sharedPlaceholderShimmerOffsetState,
                         isVerticalRowsScrollingState = isVerticalRowsScrollingState,
                         itemFocusRequesters = stableItemFocusRequestersByRow.getOrPut(row.key) {
@@ -516,3 +613,11 @@ internal fun ModernHomeRowsList(
         }
     }
 }
+
+/** A timeline row of portrait cards set to large: it is drawn tighter and sits a little higher. */
+internal fun HeroCarouselRow.isLargePortraitTimeline(
+    size: com.nuvio.tv.core.layout.RowSize?,
+    defaultLandscape: Boolean
+): Boolean = decoration == com.nuvio.tv.domain.model.HomeRowDecoration.TIMELINE &&
+    size == com.nuvio.tv.core.layout.RowSize.LARGE &&
+    !(useLandscapePosters ?: defaultLandscape)

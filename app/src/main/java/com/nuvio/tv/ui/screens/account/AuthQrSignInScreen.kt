@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.ui.components.brandWordmarkScale
+
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.content.Intent
@@ -266,7 +268,7 @@ private fun AuthQrBrandPanel(
     ) {
         BrandWordmark(
             contentDescription = stringResource(R.string.cd_nuvio),
-            modifier = Modifier.height(60.dp),
+            modifier = Modifier.height(60.dp * brandWordmarkScale()),
             contentScale = ContentScale.Fit
         )
         Spacer(modifier = Modifier.height(32.dp))

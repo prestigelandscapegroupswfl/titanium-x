@@ -182,7 +182,7 @@
     <string name="hero_director">Режисер: %1$s</string>
     <string name="hero_writer">Сценарист: %1$s</string>
     <string name="hero_play">Дивитися</string>
-    <string name="hero_play_episode">Дивитися С%1$d, Е%2$d</string>
+    <string name="hero_play_episode">Дивитися С%1$d · Е%2$d</string>
     <string name="hero_add_to_library">Додати до бібліотеки</string>
     <string name="hero_remove_from_library">Видалити з бібліотеки</string>
     <string name="hero_mark_watched">Позначити як переглянуте</string>
@@ -224,9 +224,9 @@
 
     <string name="detail_btn_play">Дивитися</string>
     <string name="detail_btn_resume">Продовжити</string>
-    <string name="detail_btn_play_episode">Дивитися С%1$dЕ%2$d</string>
-    <string name="detail_btn_resume_episode">Продовжити С%1$dЕ%2$d</string>
-    <string name="detail_btn_next_episode">Наступний С%1$dЕ%2$d</string>
+    <string name="detail_btn_play_episode">Дивитися С%1$d · Е%2$d</string>
+    <string name="detail_btn_resume_episode">Продовжити С%1$d · Е%2$d</string>
+    <string name="detail_btn_next_episode">Наступний С%1$d · Е%2$d</string>
     <string name="detail_tab_cast">Творці та актори</string>
     <string name="cast_role_creator">Автор</string>
     <string name="cast_role_director">Режисер</string>
@@ -238,7 +238,7 @@
     <string name="detail_more_like_this_powered_by_trakt">На основі даних Trakt</string>
     <string name="detail_comments_title">Коментарі</string>
     <string name="detail_comments_subtitle">Відгуки з Trakt</string>
-    <string name="detail_comments_subtitle_episode">Відгуки з Trakt для С%1$dЕ%2$d</string>
+    <string name="detail_comments_subtitle_episode">Відгуки з Trakt для С%1$d · Е%2$d</string>
     <string name="detail_comments_mode_show">Шоу</string>
     <string name="detail_comments_mode_episode">Епізод</string>
     <string name="detail_comments_mode_episode_change">Змінити епізод (%1$s)</string>
@@ -1361,7 +1361,7 @@
     <string name="stream_player_internal">Вбудований</string>
     <string name="stream_player_external">Зовнішній</string>
     <string name="stream_filter_all">Всі</string>
-    <string name="stream_episode_label">С%1$d Е%2$d</string>
+    <string name="stream_episode_label">С%1$d · Е%2$d</string>
 
     <string name="player_no_external_player">Зовнішній плеєр не знайдено</string>
     <string name="player_loading_preparing">Підготовка потоку…</string>
@@ -1403,7 +1403,7 @@
     <string name="parental_severity_mild">Незначно</string>
     <string name="player_ends_at">Закінчиться о %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">С%1$d Е%2$d</string>
+    <string name="season_episode_format">С%1$d · Е%2$d</string>
     <string name="player_subtitle_delay">Затримка субтитрів</string>
     <string name="player_error_title">Помилка відтворення</string>
     <string name="player_go_back">Назад</string>

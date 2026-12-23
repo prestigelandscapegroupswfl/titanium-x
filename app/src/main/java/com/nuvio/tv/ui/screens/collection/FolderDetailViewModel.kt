@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.core.tmdb.withNetworkLogo
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -66,6 +67,10 @@ data class FolderDetailUiState(
     val folder: CollectionFolder? = null,
     val collectionTitle: String = "",
     val viewMode: FolderViewMode = FolderViewMode.TABBED_GRID,
+    /** How the tabbed view lays out titles; SHOWCASE switches the folder to the home layout. */
+    val viewStyle: CollectionViewStyle = CollectionViewStyle.GRID,
+    /** True when this folder follows its default view instead of one picked for it. */
+    val viewStyleIsDefault: Boolean = true,
     val homeLayout: HomeLayout = HomeLayout.MODERN,
     val homeImdbRatingsVisibility: HomeImdbRatingsVisibility = HomeImdbRatingsVisibility.SHOW_ALL,
     val posterLabelsEnabled: Boolean = true,
@@ -92,7 +97,9 @@ data class FolderDetailUiState(
     val selectedTabIndex: Int = 0,
     val isLoading: Boolean = true,
     val followLayoutHomeState: HomeUiState? = null,
-    val movieWatchedStatus: Map<String, Boolean> = emptyMap()
+    val movieWatchedStatus: Map<String, Boolean> = emptyMap(),
+    /** Card styles chosen for this folder's Modern rows, keyed by the row key (no folder prefix). */
+    val rowStyles: Map<String, com.nuvio.tv.domain.model.HomeRowStyle> = emptyMap()
 )
 
 data class FolderTab(
@@ -113,7 +120,6 @@ data class FolderDetailGridFocusState(
     val hasSavedFocus: Boolean = false
 )
 
-private const val TRAILER_PREVIEW_DEBOUNCE_MS = 180L
 
 @HiltViewModel
 class FolderDetailViewModel @Inject constructor(
@@ -141,6 +147,17 @@ class FolderDetailViewModel @Inject constructor(
 
     private val collectionId: String = savedStateHandle["collectionId"] ?: ""
     private val folderId: String = savedStateHandle["folderId"] ?: ""
+
+    /**
+     * Row styles of a folder are stored with the home ones, under a key prefixed with the folder,
+     * so the same catalog can look different on the home screen and inside each collection.
+     */
+    internal val rowStyleKeyPrefix = "folder:$collectionId/$folderId|"
+    // Declared before init: loadFolder may run before later initializers.
+    private val viewStyleFolderKey = "$collectionId/$folderId"
+    private var collectionDefaultViewMode: FolderViewMode = FolderViewMode.TABBED_GRID
+    private var isDirectorsCollection: Boolean = false
+
 
     private val _uiState = MutableStateFlow(FolderDetailUiState())
     val uiState: StateFlow<FolderDetailUiState> = _uiState.asStateFlow()
@@ -206,6 +223,31 @@ class FolderDetailViewModel @Inject constructor(
                 continueTrailerInDetails = enabled
             }
         }
+        observeRowStyles()
+    }
+
+    private fun observeRowStyles() {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.rowPosterStyles
+                .map { all ->
+                    all.filterKeys { it.startsWith(rowStyleKeyPrefix) }
+                        .mapKeys { it.key.removePrefix(rowStyleKeyPrefix) }
+                }
+                .distinctUntilChanged()
+                .collect { styles ->
+                    if (_uiState.value.rowStyles == styles) return@collect
+                    _uiState.update { it.copy(rowStyles = styles) }
+                    // Before the folder has loaded there is nothing to restyle: the first build picks the styles up.
+                    if (_uiState.value.followLayoutHomeState != null) rebuildFollowLayoutState()
+                }
+        }
+    }
+
+    /** Sets the card style of one Modern row in this folder; null follows the global setting. */
+    fun setRowStyle(rowKey: String, style: com.nuvio.tv.domain.model.HomeRowStyle?) {
+        viewModelScope.launch {
+            layoutPreferenceDataStore.setRowPosterStyle(rowStyleKeyPrefix + rowKey, style)
+        }
     }
 
     private fun observeWatchedStatusCombined() {
@@ -244,9 +286,13 @@ class FolderDetailViewModel @Inject constructor(
 
     private fun loadFolder() {
         viewModelScope.launch {
-            val collections = collectionsDataStore.collections.first()
-            val collection = collections.find { it.id == collectionId }
-            val folder = collection?.folders?.find { it.id == folderId }
+            val homeRowFolder = HomeRowFolder.folderFor(collectionId, folderId)
+            val collection = if (homeRowFolder != null) {
+                null
+            } else {
+                collectionsDataStore.collections.first().find { it.id == collectionId }
+            }
+            val folder = homeRowFolder ?: collection?.folders?.find { it.id == folderId }
 
             if (folder == null || folder.sources.isEmpty()) {
                 _uiState.update {
@@ -285,7 +331,11 @@ class FolderDetailViewModel @Inject constructor(
             val posterCardCornerRadiusDp = layoutPreferenceDataStore.posterCardCornerRadiusDp.first()
             val showAll = (collection?.showAllTab ?: true) && folder.sources.size >= 2
 
-            val viewMode = collection?.viewMode ?: FolderViewMode.TABBED_GRID
+            collectionDefaultViewMode = collection?.viewMode ?: FolderViewMode.TABBED_GRID
+            isDirectorsCollection = DIRECTORS_TITLE.containsMatchIn(collection?.title.orEmpty())
+            val pickedStyle = CollectionViewPrefs.forFolder(appContext, viewStyleFolderKey)
+            val viewStyle = pickedStyle ?: defaultViewStyle()
+            val viewMode = viewModeFor(viewStyle)
             val useShimmerPlaceholders = viewMode == FolderViewMode.FOLLOW_LAYOUT &&
                 (homeLayout == HomeLayout.MODERN || homeLayout == HomeLayout.CLASSIC)
 
@@ -363,6 +413,8 @@ class FolderDetailViewModel @Inject constructor(
                     folder = folder,
                     collectionTitle = collection?.title ?: "",
                     viewMode = viewMode,
+                    viewStyle = viewStyle,
+                    viewStyleIsDefault = pickedStyle == null,
                     homeLayout = homeLayout,
                     homeImdbRatingsVisibility = homeImdbRatingsVisibility,
                     posterLabelsEnabled = posterLabelsEnabled,
@@ -400,6 +452,34 @@ class FolderDetailViewModel @Inject constructor(
                 loadSourceForTab(index + tabOffset, source)
             }
         }
+    }
+
+    // As in Legacy, a director's filmography opens on the timeline.
+    private fun defaultViewStyle(): CollectionViewStyle = when {
+        collectionDefaultViewMode == FolderViewMode.FOLLOW_LAYOUT -> CollectionViewStyle.SHOWCASE
+        isDirectorsCollection -> CollectionViewStyle.TIMELINE
+        else -> CollectionViewPrefs.get(appContext)
+    }
+
+    // The collection's own mode (rows, tabs or home layout) holds until a view is picked here.
+    private fun viewModeFor(style: CollectionViewStyle): FolderViewMode = when {
+        style == CollectionViewStyle.SHOWCASE -> FolderViewMode.FOLLOW_LAYOUT
+        collectionDefaultViewMode == FolderViewMode.FOLLOW_LAYOUT -> FolderViewMode.TABBED_GRID
+        else -> collectionDefaultViewMode
+    }
+
+    /** Picks how this folder is shown and remembers it for this folder only; null returns to the default. */
+    fun setViewStyle(style: CollectionViewStyle?) {
+        CollectionViewPrefs.setForFolder(appContext, viewStyleFolderKey, style)
+        val effective = style ?: defaultViewStyle()
+        val mode = if (style == null) {
+            if (collectionDefaultViewMode == FolderViewMode.FOLLOW_LAYOUT) FolderViewMode.FOLLOW_LAYOUT
+            else collectionDefaultViewMode
+        } else viewModeFor(effective)
+        _uiState.update {
+            it.copy(viewStyle = effective, viewStyleIsDefault = style == null, viewMode = mode)
+        }
+        if (mode == FolderViewMode.FOLLOW_LAYOUT) rebuildFollowLayoutState()
     }
 
     private fun rebuildAllTab() {
@@ -566,6 +646,7 @@ class FolderDetailViewModel @Inject constructor(
                         continueWatchingItems = emptyList(),
                         upcomingItems = emptyList(),
                         useLandscapePosters = state.modernLandscapePostersEnabled,
+                        rowStyles = _uiState.value.rowStyles,
                         showCatalogTypeSuffix = state.catalogTypeSuffixEnabled,
                         showFullReleaseDate = state.showFullReleaseDate,
                         showImdbRatings = state.homeImdbRatingsVisibility.showRatings,
@@ -1355,6 +1436,7 @@ class FolderDetailViewModel @Inject constructor(
                             status = finalEnrichment.status ?: result.status
                         )
                     }
+                    if (tmdbSettings.useNetworks) result = result.withNetworkLogo(finalEnrichment)
                     // Propagate TMDB-fetched localized trailer YT ids onto the item
                     // so the trailer pipeline can use them as a fallback when the
                     // direct TMDB videos lookup misses the user locale (e.g. Trakt
@@ -1477,7 +1559,7 @@ class FolderDetailViewModel @Inject constructor(
         trailerPreviewJob = viewModelScope.launch {
             try {
                 // Wait for focus to settle before hitting the network, as the home screen does.
-                delay(TRAILER_PREVIEW_DEBOUNCE_MS)
+                delay(com.nuvio.tv.data.trailer.TRAILER_LOOKUP_SETTLE_MS)
                 if (trailerPreviewRequestVersion != requestVersion) return@launch
 
                 val tmdbId = runCatching { tmdbService.ensureTmdbId(itemId, apiType) }.getOrNull()
@@ -1666,6 +1748,7 @@ class FolderDetailViewModel @Inject constructor(
                                         status = enrichment.status ?: result.status
                                     )
                                 }
+                                if (tmdbSettings.useNetworks) result = result.withNetworkLogo(enrichment)
                                 result
                             }
                             // Don't emit enrichedPreviews yet if artwork fallback is pending —
@@ -1778,3 +1861,5 @@ private fun CatalogRow.filteredForRelease(
     }
     return if (filtered.size == items.size) this else copy(items = filtered)
 }
+
+private val DIRECTORS_TITLE = Regex("director|yönetmen|regisseur|réalisateur|diretor", RegexOption.IGNORE_CASE)

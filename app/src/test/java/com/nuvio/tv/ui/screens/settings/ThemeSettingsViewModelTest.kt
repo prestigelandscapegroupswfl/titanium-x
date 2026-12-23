@@ -134,6 +134,11 @@ class ThemeSettingsViewModelTest {
     private fun createViewModel(): ThemeSettingsViewModel {
         val members = mockk<MemberAccessRepository> { every { access } returns this@ThemeSettingsViewModelTest.access }
         val icons = mockk<AppIconManager> { every { state } returns MutableStateFlow(AppIconSettingsState()) }
-        return ThemeSettingsViewModel(store, members, icons)
+        val layout = mockk<com.nuvio.tv.data.local.LayoutPreferenceDataStore> {
+            every { accentLogoFirst } returns flowOf(true)
+            every { showClockEnabled } returns flowOf(true)
+            every { pageTransitionsEnabled } returns flowOf(true)
+        }
+        return ThemeSettingsViewModel(store, members, icons, layout)
     }
 }

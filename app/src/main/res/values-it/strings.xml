@@ -185,7 +185,7 @@
 <string name="hero_director">Regista: %1$s</string>
 <string name="hero_writer">Sceneggiatore: %1$s</string>
 <string name="hero_play">Riproduci</string>
-<string name="hero_play_episode">Riproduci S%1$d E%2$d</string>
+<string name="hero_play_episode">Riproduci S%1$d · E%2$d</string>
 <string name="hero_add_to_library">Aggiungi alla libreria</string>
 <string name="hero_remove_from_library">Rimuovi dalla libreria</string>
 <string name="hero_mark_watched">Segna come visto</string>
@@ -245,7 +245,7 @@
 <string name="detail_more_like_this_powered_by_trakt">Fornito da Trakt</string>
 <string name="detail_comments_title">Commenti</string>
 <string name="detail_comments_subtitle">Recensioni da Trakt</string>
-<string name="detail_comments_subtitle_episode">Recensioni da Trakt per S%1$dE%2$d</string>
+<string name="detail_comments_subtitle_episode">Recensioni da Trakt per S%1$d · E%2$d</string>
 <string name="detail_comments_mode_show">Serie</string>
 <string name="detail_comments_mode_episode">Episodio</string>
 <string name="detail_comments_mode_episode_change">Cambia episodio (%1$s)</string>
@@ -1632,7 +1632,7 @@
 <string name="stream_player_internal">Interno</string>
 <string name="stream_player_external">Esterno</string>
 <string name="stream_filter_all">Tutto</string>
-<string name="stream_episode_label">S%1$d E%2$d</string>
+<string name="stream_episode_label">S%1$d · E%2$d</string>
 
 <string name="player_no_external_player">Nessun player esterno trovato</string>
 <string name="player_loading_preparing">Preparazione flusso…</string>
@@ -1676,7 +1676,7 @@
 <string name="player_ends_at">Finisce alle: %1$s</string>
 <string name="player_live_watched">LIVE  %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-<string name="season_episode_format">S%1$d E%2$d</string>
+<string name="season_episode_format">S%1$d · E%2$d</string>
 <string name="player_subtitle_delay">Ritardo sottotitoli</string>
 <string name="player_error_title">Errore di riproduzione</string>
 <string name="player_go_back">Torna indietro</string>

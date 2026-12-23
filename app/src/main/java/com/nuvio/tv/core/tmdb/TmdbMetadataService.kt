@@ -1,7 +1,6 @@
 package com.nuvio.tv.core.tmdb
 
 import android.util.Log
-import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.remote.api.TmdbAggregateCreditsResponse
 import com.nuvio.tv.data.remote.api.TmdbApi
 import com.nuvio.tv.data.remote.api.TmdbCastMember
@@ -40,7 +39,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 private const val TAG = "TmdbMetadataService"
-private val TMDB_API_KEY = BuildConfig.TMDB_API_KEY
+private val TMDB_API_KEY: String get() = TmdbApiKey.current
 private const val TMDB_TRAILER_FALLBACK_LANGUAGE = "en-US"
 private const val TMDB_SEASON_REQUEST_CONCURRENCY = 4
 private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
@@ -60,11 +59,26 @@ class TmdbMetadataService(
     private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
     private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
+    private val networkLogoCache = ConcurrentHashMap<Int, String>()
     private val personCache = ConcurrentHashMap<String, PersonDetail>()
     private val moreLikeThisCache = ConcurrentHashMap<String, List<MetaPreview>>()
     private val entityHeaderCache = ConcurrentHashMap<String, TmdbEntityHeader>()
     private val entityRailCache = ConcurrentHashMap<String, List<MetaPreview>>()
     private val entityBrowseCache = ConcurrentHashMap<String, TmdbEntityBrowseData>()
+
+    init {
+        TmdbApiKey.onChange {
+            enrichmentCache.clear()
+            episodeCache.clear()
+            networkLogoCache.clear()
+            personCache.clear()
+            moreLikeThisCache.clear()
+            entityHeaderCache.clear()
+            entityRailCache.clear()
+            entityBrowseCache.clear()
+            collectionCache.clear()
+        }
+    }
 
     /** The original title from an enrichment that is already in memory; TMDB is not asked. */
     fun cachedOriginalTitle(tmdbId: String, contentType: ContentType): String? {
@@ -101,6 +115,19 @@ class TmdbMetadataService(
                     append(",en,null")
                 }
 
+                // A movie has no TMDB networks: the streaming service it is on (flatrate,
+                // in the viewer's region) stands in for it, as in Nuvio Legacy.
+                val watchProvidersDeferred: kotlinx.coroutines.Deferred<List<MetaCompany>>? = if (tmdbType == "movie") {
+                    async {
+                        runCatching { fetchMovieWatchProviders(numericId) }
+                            .getOrDefault(emptyList())
+                    }
+                } else null
+
+                // Written by the age rating request below, which reads the same response.
+                var digitalRelease: DigitalRelease? = null
+                var theatricalReleaseDate: String? = null
+
                 // Fetch details, credits, images, alt titles, and trailers in parallel
                 val (details, credits, images, ageRating, altTitles, trailers) = coroutineScope {
                     val detailsDeferred = async {
@@ -132,6 +159,11 @@ class TmdbMetadataService(
                             }
                             else -> {
                                 val releases = tmdbApi.getMovieReleaseDates(numericId, TMDB_API_KEY).body()?.results.orEmpty()
+                                digitalRelease = selectDigitalRelease(releases)?.let { release ->
+                                    val networkId = release.platform?.let(::networkIdForProvider)
+                                    release.copy(platformLogo = networkId?.let { fetchNetworkLogo(it) })
+                                }
+                                theatricalReleaseDate = selectTheatricalRelease(releases)
                                 selectMovieAgeRating(releases, normalizedLanguage)
                             }
                         }
@@ -298,6 +330,8 @@ class TmdbMetadataService(
                             tmdbId = network.id
                         )
                     }
+                    .withBadgeLogoFirst()
+                val watchProviders = watchProvidersDeferred?.await().orEmpty()
                 val poster = buildImageUrl(details?.posterPath, size = "w500")
                 val backdrop = buildImageUrl(details?.backdropPath, size = "w1280")
 
@@ -485,7 +519,10 @@ class TmdbMetadataService(
                     writer = exposedWriter,
                     productionCompanies = productionCompanies,
                     networks = networks,
+                    watchProviders = watchProviders,
                     ageRating = ageRating,
+                    digitalRelease = digitalRelease,
+                    theatricalReleaseDate = theatricalReleaseDate,
                     status = status,
                     countries = countries,
                     language = language,
@@ -493,7 +530,8 @@ class TmdbMetadataService(
                     collectionName = collectionName,
                     originalTitle = originalTitle,
                     alternativeTitles = altTitles,
-                    trailers = trailers
+                    trailers = trailers,
+                    seasonCount = details?.seasons?.count { (it.seasonNumber ?: 0) > 0 }?.takeIf { it > 0 }
                 )
                 enrichmentCache[cacheKey] = enrichment
                 requestDeferred.complete(enrichment)
@@ -512,6 +550,52 @@ class TmdbMetadataService(
                 enrichmentInFlight.remove(cacheKey, requestDeferred)
             }
         }
+
+    private suspend fun fetchMovieWatchProviders(movieId: Int): List<MetaCompany> {
+        val results = tmdbApi.getMovieWatchProviders(movieId, TMDB_API_KEY).body()?.results.orEmpty()
+        if (results.isEmpty()) return emptyList()
+        val providers = results[TMDB_RELEASE_REGION]?.flatrate.orEmpty()
+        return providers
+            .sortedBy { it.displayPriority ?: Int.MAX_VALUE }
+            .mapNotNull { provider ->
+                val name = provider.providerName?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                MetaCompany(
+                    name = name,
+                    logo = buildImageUrl(provider.logoPath, size = "w92"),
+                    tmdbId = provider.providerId
+                )
+            }
+            .withNetworkLogoFirst()
+    }
+
+    /** Only the first service with a logo is shown, so only that one gets its network's logo. */
+    private suspend fun List<MetaCompany>.withNetworkLogoFirst(): List<MetaCompany> {
+        val index = indexOfFirst { !it.logo.isNullOrBlank() }
+        val shown = getOrNull(index) ?: return this
+        val networkLogo = networkIdForProvider(shown.name)?.let { fetchNetworkLogo(it) } ?: return this
+        return toMutableList().also { it[index] = shown.copy(logo = networkLogo, hasNetworkLogo = true) }
+    }
+
+    /** Only the first network with a logo is shown on posters, the hero and details. */
+    private suspend fun List<MetaCompany>.withBadgeLogoFirst(): List<MetaCompany> {
+        val index = indexOfFirst { !it.logo.isNullOrBlank() }
+        val shown = getOrNull(index) ?: return this
+        val badgeLogo = badgeNetworkId(shown.tmdbId, shown.name)?.let { fetchNetworkLogo(it) } ?: return this
+        return toMutableList().also { it[index] = shown.copy(badgeLogo = badgeLogo) }
+    }
+
+    /** Null when TMDB can't be reached; the title keeps the logo it has then. */
+    private suspend fun fetchNetworkLogo(networkId: Int): String? {
+        networkLogoCache[networkId]?.let { return it }
+        val path = try {
+            tmdbApi.getNetworkDetails(networkId, TMDB_API_KEY).body()?.logoPath
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return buildImageUrl(path, size = "w300")?.also { networkLogoCache[networkId] = it }
+    }
 
     private suspend fun fetchTmdbTrailers(
         tmdbId: Int,
@@ -597,6 +681,18 @@ class TmdbMetadataService(
             .toList()
     }
 
+    private fun cachedSeasons(
+        tmdbId: String,
+        seasonNumbers: List<Int>,
+        language: String
+    ): Map<Pair<Int, Int>, TmdbEpisodeEnrichment>? {
+        val wanted = seasonNumbers.toSet()
+        return episodeCache.entries.firstNotNullOfOrNull { (key, episodes) ->
+            if (!key.startsWith("$tmdbId:") || !key.endsWith(":$language")) return@firstNotNullOfOrNull null
+            episodes.filterKeys { it.first in wanted }.takeIf { found -> found.keys.mapTo(HashSet()) { it.first } == wanted }
+        }
+    }
+
     suspend fun fetchEpisodeEnrichment(
         tmdbId: String,
         seasonNumbers: List<Int>,
@@ -605,6 +701,8 @@ class TmdbMetadataService(
         val normalizedLanguage = normalizeTmdbLanguage(language)
         val cacheKey = "$tmdbId:${seasonNumbers.sorted().joinToString(",")}:$normalizedLanguage"
         episodeCache[cacheKey]?.let { return@withContext it }
+        // The details page asks for all seasons at once; one of them needs no request of its own.
+        cachedSeasons(tmdbId, seasonNumbers, normalizedLanguage)?.let { return@withContext it }
         episodeInFlight[cacheKey]?.let { return@withContext it.await() }
 
         val numericId = tmdbId.toIntOrNull() ?: return@withContext emptyMap()
@@ -1630,6 +1728,75 @@ private fun selectMovieAgeRating(
         .firstOrNull { it.isNotBlank() }
 }
 
+/** One country for everyone: TMDB knows its dates and platforms best. */
+private const val TMDB_RELEASE_REGION = "US"
+private const val TMDB_RELEASE_TYPE_LIMITED = 2
+private const val TMDB_RELEASE_TYPE_THEATRICAL = 3
+private const val TMDB_RELEASE_TYPE_DIGITAL = 4
+
+/**
+ * When a film can be watched at home: the first day to rent or buy it, and the first day on a
+ * streaming service that TMDB names.
+ */
+data class DigitalRelease(
+    val date: String,
+    val platform: String? = null,
+    val platformDate: String? = null,
+    /** Its network's logo; null when TMDB has none for it. */
+    val platformLogo: String? = null
+)
+
+/**
+ * The day a film came or comes out in American cinemas: a wide release before a limited one. For a
+ * film with no American date, the day it was first out anywhere.
+ */
+internal fun selectTheatricalRelease(
+    countries: List<com.nuvio.tv.data.remote.api.TmdbMovieReleaseDateCountry>
+): String? = listOf(TMDB_RELEASE_TYPE_THEATRICAL, TMDB_RELEASE_TYPE_LIMITED).firstNotNullOfOrNull { type ->
+    releasesFor(countries, type).firstOrNull()?.first?.toString()
+}
+
+/** The same for its release at home, always from one country so that the platform fits the day. */
+internal fun selectDigitalRelease(
+    countries: List<com.nuvio.tv.data.remote.api.TmdbMovieReleaseDateCountry>
+): DigitalRelease? {
+    val releases = releasesFor(countries, TMDB_RELEASE_TYPE_DIGITAL)
+    val first = releases.firstOrNull() ?: return null
+    val (platformDate, platform) = releases
+        .firstNotNullOfOrNull { (day, note) -> platformIn(note)?.let { day.toString() to it } }
+        ?: (null to null)
+    return DigitalRelease(first.first.toString(), platform, platformDate)
+}
+
+/** The dated releases of [type], oldest first: the American ones, else those of the country that had it first. */
+private fun releasesFor(
+    countries: List<com.nuvio.tv.data.remote.api.TmdbMovieReleaseDateCountry>,
+    type: Int
+): List<Pair<java.time.LocalDate, String?>> {
+    val dated = countries.associate { country ->
+        country.iso31661?.uppercase(Locale.US) to country.releaseDates.orEmpty()
+            .filter { it.type == type }
+            .mapNotNull { item ->
+                item.releaseDate?.take(10)
+                    ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                    ?.let { it to item.note }
+            }
+            .sortedBy { it.first }
+    }.filterValues { it.isNotEmpty() }
+    return dated[TMDB_RELEASE_REGION] ?: dated.values.minByOrNull { it.first().first }.orEmpty()
+}
+
+/** The platform a release note names, or null when it says something else ("4K Digital"). */
+internal fun platformIn(note: String?): String? =
+    note?.replace(NOTE_ASIDE, " ")?.trim()
+        ?.takeIf { it.length in 2..24 && !NOTE_NOT_PLATFORM.containsMatchIn(it) }
+
+private val NOTE_ASIDE = Regex("\\s*\\([^)]*\\)\\s*")
+private val NOTE_NOT_PLATFORM = Regex(
+    "\\b(digital|vod|pvod|tvod|svod|rental|rent|buy|purchase|release|online|extended|version|cut|edition|4k|uhd|hd|premiere)\\b|[@#:]",
+    RegexOption.IGNORE_CASE
+)
+
 private fun selectTvAgeRating(
     ratings: List<com.nuvio.tv.data.remote.api.TmdbTvContentRatingItem>,
     normalizedLanguage: String
@@ -1667,6 +1834,8 @@ data class TmdbEnrichment(
     val writer: List<String>,
     val productionCompanies: List<MetaCompany>,
     val networks: List<MetaCompany>,
+    /** Movies only: the subscription services it streams on in the viewer's region. */
+    val watchProviders: List<MetaCompany> = emptyList(),
     val ageRating: String?,
     val status: String?,
     val countries: List<String>?,
@@ -1675,7 +1844,12 @@ data class TmdbEnrichment(
     val collectionName: String?,
     val originalTitle: String? = null,
     val alternativeTitles: List<String> = emptyList(),
-    val trailers: List<MetaTrailer> = emptyList()
+    val trailers: List<MetaTrailer> = emptyList(),
+    /** Movies only: see [selectDigitalRelease] and [selectTheatricalRelease]. */
+    val digitalRelease: DigitalRelease? = null,
+    val theatricalReleaseDate: String? = null,
+    /** Shows only: how many seasons, specials aside. */
+    val seasonCount: Int? = null
 )
 
 data class TmdbEpisodeEnrichment(

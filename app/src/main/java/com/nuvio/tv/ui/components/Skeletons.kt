@@ -1,5 +1,8 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.collectAsState
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.animation.core.LinearEasing
@@ -473,11 +476,13 @@ class SkeletonShimmer internal constructor(
     }
 }
 
+/** Position of the skeleton's light band; in light mode it stays at 0, which leaves one flat color. */
 @Composable
-fun rememberSkeletonShimmer(backdropAware: Boolean = false): SkeletonShimmer {
-    val colors = skeletonShimmerColors(backdropAware)
+private fun rememberSkeletonTranslate(): State<Float> {
+    val lightMode by UiEffects.lightMode.collectAsState()
+    if (lightMode) return remember { mutableFloatStateOf(0f) }
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val translate = transition.animateFloat(
+    return transition.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
         animationSpec = infiniteRepeatable(
@@ -485,6 +490,12 @@ fun rememberSkeletonShimmer(backdropAware: Boolean = false): SkeletonShimmer {
         ),
         label = "shimmer_translate"
     )
+}
+
+@Composable
+fun rememberSkeletonShimmer(backdropAware: Boolean = false): SkeletonShimmer {
+    val colors = skeletonShimmerColors(backdropAware)
+    val translate = rememberSkeletonTranslate()
     return remember(colors, translate) { SkeletonShimmer(colors, translate) }
 }
 
@@ -541,15 +552,7 @@ private fun ShimmerPill(
 @Composable
 fun rememberShimmerBrush(backdropAware: Boolean = false): Brush {
     val shimmerColors = skeletonShimmerColors(backdropAware)
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val translate by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing)
-        ),
-        label = "shimmer_translate"
-    )
+    val translate by rememberSkeletonTranslate()
 
     return Brush.linearGradient(
         colors = shimmerColors,

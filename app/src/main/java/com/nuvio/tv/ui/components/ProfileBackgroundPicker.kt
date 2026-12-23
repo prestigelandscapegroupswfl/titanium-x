@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.theme.UiEffects
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -207,7 +208,7 @@ fun ProfileBackgroundImage(
             .memoryCacheKey("profile-background-${background.id}-v${background.assetVersion}")
             .diskCachePolicy(CachePolicy.DISABLED)
             .allowRgb565(false)
-            .crossfade(true)
+            .crossfade(!UiEffects.lightMode.value)
             .build(),
         contentDescription = contentDescription,
         modifier = modifier,
@@ -229,7 +230,7 @@ fun CustomProfileBackgroundImage(
             .diskCacheKey("custom-profile-background-$imageUrl")
             .diskCachePolicy(CachePolicy.ENABLED)
             .allowRgb565(false)
-            .crossfade(true)
+            .crossfade(!UiEffects.lightMode.value)
             .build(),
         contentDescription = contentDescription,
         modifier = modifier,

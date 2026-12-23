@@ -64,6 +64,7 @@ fun EssentialPlaybackSettingsContent(
                             StreamAutoPlayMode.FIRST_STREAM -> stringResource(R.string.stream_auto_play_first_stream)
                             StreamAutoPlayMode.MANUAL -> stringResource(R.string.stream_auto_play_manual_short)
                             StreamAutoPlayMode.REGEX_MATCH -> stringResource(R.string.stream_auto_play_smart_match)
+                            StreamAutoPlayMode.RECOMMENDED -> stringResource(R.string.stream_recommended)
                             null -> ""
                         },
                         onClick = {
@@ -138,6 +139,28 @@ fun EssentialPlaybackSettingsContent(
                         onToggle = {
                             val current = settings ?: return@SettingsToggleRow
                             coroutineScope.launch { viewModel.setUseForcedSubtitles(!current.subtitleStyle.useForcedSubtitles) }
+                        },
+                        enabled = settings != null
+                    )
+                    SettingsToggleRow(
+                        title = stringResource(R.string.sub_start_without_when_audio_matches),
+                        subtitle = stringResource(R.string.sub_start_without_when_audio_matches_desc),
+                        checked = settings?.subtitleStyle?.startWithoutWhenAudioMatches == true,
+                        onToggle = {
+                            val current = settings ?: return@SettingsToggleRow
+                            coroutineScope.launch {
+                                viewModel.setSubtitleStartWithoutWhenAudioMatches(!current.subtitleStyle.startWithoutWhenAudioMatches)
+                            }
+                        },
+                        enabled = settings != null
+                    )
+                    SettingsToggleRow(
+                        title = stringResource(R.string.sub_start_with_embedded),
+                        subtitle = stringResource(R.string.sub_start_with_embedded_desc),
+                        checked = settings?.subtitleStyle?.startWithEmbedded == true,
+                        onToggle = {
+                            val current = settings ?: return@SettingsToggleRow
+                            coroutineScope.launch { viewModel.setSubtitleStartWithEmbedded(!current.subtitleStyle.startWithEmbedded) }
                         },
                         enabled = settings != null
                     )

@@ -460,6 +460,14 @@ fun AdvancedSettingsContent(
                 title = stringResource(R.string.advanced_section_performance)
             ) {
                 SettingsToggleRow(
+                    title = stringResource(R.string.layout_light_mode),
+                    subtitle = stringResource(R.string.layout_light_mode_sub),
+                    checked = uiState.lightModeEnabled,
+                    onToggle = {
+                        viewModel.onEvent(AdvancedSettingsEvent.SetLightModeEnabled(!uiState.lightModeEnabled))
+                    }
+                )
+                SettingsToggleRow(
                     title = stringResource(R.string.advanced_fast_horizontal_navigation),
                     subtitle = stringResource(R.string.advanced_fast_horizontal_navigation_subtitle),
                     checked = uiState.fastHorizontalNavigationEnabled,
@@ -508,6 +516,10 @@ fun AdvancedSettingsContent(
                     }
                 )
             }
+        }
+
+        item(key = "ambient_mode_settings") {
+            AmbientModeSettingsCard()
         }
 
         item(key = "startup_settings") {

@@ -79,9 +79,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -133,7 +133,7 @@ fun CommentsSection(
     modifier: Modifier = Modifier,
     windowResetKey: String? = null
 ) {
-    val cardShape = RoundedCornerShape(NuvioTheme.radii.xl)
+    val cardShape = RoundedCornerShape(NuvioTheme.radii.md)
     val isRtl = isRtlLayout()
     val firstItemFocusRequester = remember { FocusRequester() }
     val internalTitleModeFocusRequester = remember { FocusRequester() }
@@ -381,8 +381,11 @@ fun CommentsSection(
                             ),
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = NuvioTheme.colors.FocusFill,
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
+                        ),
+                        scale = ButtonDefaults.scale(focusedScale = 1f)
                     ) {
                         Text(stringResource(R.string.action_retry))
                     }
@@ -622,7 +625,7 @@ private fun CommentChip(text: String) {
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             color = NuvioTheme.colors.TextPrimary,
             maxLines = 1
         )
@@ -755,7 +758,7 @@ private fun EpisodeCommentPickerDialog(
                         )
                     ) {
                         Text(
-                            text = "${selectedEpisodeLabel(episode)}  ${episode.title.localizeEpisodeTitle(androidx.compose.ui.platform.LocalContext.current)}",
+                            text = "${selectedEpisodeLabel(episode)} - ${episode.title.localizeEpisodeTitle(androidx.compose.ui.platform.LocalContext.current)}",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1117,11 +1120,9 @@ private fun commentMaxLines(length: Int): Int = when {
     else -> 28
 }
 
-private fun selectedEpisodeLabel(video: Video): String {
-    val season = video.season ?: 0
-    val episode = video.episode ?: 0
-    return "S${season.toString().padStart(2, '0')}E${episode.toString().padStart(2, '0')}"
-}
+@Composable
+private fun selectedEpisodeLabel(video: Video): String =
+    stringResource(R.string.season_episode_format, video.season ?: 0, video.episode ?: 0)
 
 @Composable
 private fun LoadingCommentCard(

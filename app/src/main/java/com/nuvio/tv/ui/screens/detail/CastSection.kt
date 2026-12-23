@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
@@ -55,7 +56,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -304,7 +304,7 @@ fun CastSection(
             if (leadingCast.isNotEmpty() && cast.isNotEmpty()) {
                 item(key = CAST_ROLE_DIVIDER_ID) {
                     Box(
-                        modifier = Modifier.height(cardSize),
+                        modifier = Modifier.height(cardSize * CAST_PORTRAIT_ASPECT),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -436,20 +436,25 @@ private fun CastMemberItem(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val cardHeight = cardSize * CAST_PORTRAIT_ASPECT
     val cardSizePx = remember(cardSize, density) {
         with(density) { cardSize.roundToPx() }
     }
+    val cardHeightPx = remember(cardHeight, density) {
+        with(density) { cardHeight.roundToPx() }
+    }
+    val portraitShape = NuvioTheme.shapes.posterCard
     val typography = MaterialTheme.typography
     val nameStyle = remember(typography) { typography.labelMedium }
-    val characterStyle = remember(typography) { typography.labelSmall }
+    val characterStyle = remember(typography) { typography.labelMedium }
     val initialsStyle = remember(typography) { typography.titleLarge }
     val photo = member.photo
-    val photoModel = remember(context, photo, cardSizePx) {
+    val photoModel = remember(context, photo, cardSizePx, cardHeightPx) {
         photo?.takeIf { it.isNotBlank() }?.let { url ->
             ImageRequest.Builder(context)
                 .data(url)
                 .crossfade(false)
-                .size(width = cardSizePx, height = cardSizePx)
+                .size(width = cardSizePx, height = cardHeightPx)
                 .build()
         }
     }
@@ -479,7 +484,7 @@ private fun CastMemberItem(
         Card(
             onClick = onClick,
             modifier = modifier
-                .size(cardSize)
+                .size(width = cardSize, height = cardHeight)
                 .align(Alignment.Start)
                 .onFocusChanged { state ->
                     isFocused = state.isFocused
@@ -490,7 +495,7 @@ private fun CastMemberItem(
                     role = Role.Button
                 },
             shape = CardDefaults.shape(
-                shape = CircleShape
+                shape = portraitShape
             ),
             colors = CardDefaults.colors(
                 containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -499,18 +504,19 @@ private fun CastMemberItem(
             border = CardDefaults.border(
                 focusedBorder = Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = CircleShape
+                    shape = portraitShape
                 )
             )
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape)
+                    .clip(portraitShape)
                     .nuvioCardDepth(
-                        shape = CircleShape,
+                        shape = portraitShape,
                         surface = CardDepthSurface.CAST,
-                        style = cardDepthStyle
+                        style = cardDepthStyle,
+                        focused = isFocused
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -523,6 +529,7 @@ private fun CastMemberItem(
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
+                        alignment = CAST_PORTRAIT_ALIGNMENT,
                         placeholder = bgPainter,
                         error = bgPainter,
                         fallback = bgPainter
@@ -581,3 +588,9 @@ private fun CastMemberItem(
         }
     }
 }
+
+/** Cast cards are 4:5 portraits, a little shorter than TMDB's 2:3 profile photos. */
+private const val CAST_PORTRAIT_ASPECT = 1.25f
+
+/** Takes most of the crop from the bottom of the photo, so heads stay in frame. */
+private val CAST_PORTRAIT_ALIGNMENT = BiasAlignment(horizontalBias = 0f, verticalBias = -0.6f)

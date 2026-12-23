@@ -142,4 +142,35 @@ class CurrentStreamIndexTest {
 
         assertEquals(0, find(streams, addonName = "Comet", name = "Comet"))
     }
+
+    @Test
+    fun `a source that started on its own is the only recommended one`() {
+        val playing = stream(description = "Playing", url = "https://addon.example/playing")
+        val better = stream(description = "Better", url = "https://addon.example/better")
+
+        assertEquals(playing, recommendedInPanel(playing, pickedByUser = false) { better })
+        // Not in the list yet: nothing else is recommended in its place.
+        assertEquals(null, recommendedInPanel(null, pickedByUser = false) { better })
+        assertEquals(better, recommendedInPanel(playing, pickedByUser = true) { better })
+    }
+
+    @Test
+    fun `the first sources are moved up and shown once`() {
+        val sources = listOf("a", "b", "c").map { stream(description = it, url = "https://addon.example/$it") }
+        val key = sources[2].sourceFallbackKey()
+
+        assertEquals(
+            listOf(sources[2], sources[0], sources[1]),
+            sourcesWithFirst(sources, sources, listOf(key, key))
+        )
+    }
+
+    @Test
+    fun `the previous release is known only for the episode it was noted for`() {
+        PreviousRelease.note("tt1:1:2", "group")
+        assertEquals("group", PreviousRelease.before("tt1:1:2"))
+        assertEquals(null, PreviousRelease.before("tt1:1:3"))
+        PreviousRelease.note("tt1:1:2", null)
+        assertEquals(null, PreviousRelease.before("tt1:1:2"))
+    }
 }

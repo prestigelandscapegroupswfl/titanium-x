@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.ui.components.glass.GlassDialogSurface
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -79,13 +80,8 @@ internal fun ManageListsDialog(
             if (pending) return@LaunchedEffect
             requestFocusWhenReady(firstFocusRequester)
         }
-        Box(
-            modifier = Modifier
-                .width(620.dp)
-                .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(NuvioTheme.radii.xl))
-                .padding(NuvioTheme.spacing.xl)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        GlassDialogSurface(Modifier.width(620.dp)) {
+            Column(modifier = Modifier.padding(NuvioTheme.spacing.xl), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
                     text = stringResource(R.string.library_manage_lists),
                     style = MaterialTheme.typography.titleLarge,
@@ -150,16 +146,22 @@ internal fun ManageListsDialog(
                         enabled = !pending,
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = NuvioTheme.colors.FocusFill,
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
+                        ),
+                        scale = ButtonDefaults.scale(focusedScale = 1f)
                     ) { Text(stringResource(R.string.library_list_create)) }
                     Button(
                         onClick = onEdit,
                         enabled = !pending && selectedKey != null,
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = NuvioTheme.colors.FocusFill,
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
+                        ),
+                        scale = ButtonDefaults.scale(focusedScale = 1f)
                     ) { Text(stringResource(R.string.library_list_edit)) }
                     if (capabilities.supportsReordering) {
                         Button(
@@ -167,16 +169,22 @@ internal fun ManageListsDialog(
                             enabled = !pending && selectedKey != null,
                             colors = ButtonDefaults.colors(
                                 containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                                focusedContentColor = NuvioTheme.colors.OnFocusFill
+                            ),
+                            scale = ButtonDefaults.scale(focusedScale = 1f)
                         ) { Text(stringResource(R.string.library_list_move_up)) }
                         Button(
                             onClick = onMoveDown,
                             enabled = !pending && selectedKey != null,
                             colors = ButtonDefaults.colors(
                                 containerColor = NuvioTheme.colors.BackgroundCard,
-                                contentColor = NuvioTheme.colors.TextPrimary
-                            )
+                                contentColor = NuvioTheme.colors.TextPrimary,
+                                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                                focusedContentColor = NuvioTheme.colors.OnFocusFill
+                            ),
+                            scale = ButtonDefaults.scale(focusedScale = 1f)
                         ) { Text(stringResource(R.string.library_list_move_down)) }
                     }
                 }
@@ -195,8 +203,11 @@ internal fun ManageListsDialog(
                         enabled = !pending,
                         colors = ButtonDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundCard,
-                            contentColor = NuvioTheme.colors.TextPrimary
-                        )
+                            contentColor = NuvioTheme.colors.TextPrimary,
+                            focusedContainerColor = NuvioTheme.colors.FocusFill,
+                            focusedContentColor = NuvioTheme.colors.OnFocusFill
+                        ),
+                        scale = ButtonDefaults.scale(focusedScale = 1f)
                     ) { Text(stringResource(R.string.library_list_close)) }
                 }
             }
@@ -362,8 +373,11 @@ internal fun ListEditorDialog(
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,
-                contentColor = NuvioTheme.colors.TextPrimary
-            )
+                contentColor = NuvioTheme.colors.TextPrimary,
+                focusedContainerColor = NuvioTheme.colors.FocusFill,
+                focusedContentColor = NuvioTheme.colors.OnFocusFill
+            ),
+            scale = ButtonDefaults.scale(focusedScale = 1f)
         ) {
             Text(if (pending) stringResource(R.string.action_saving) else stringResource(R.string.action_save))
         }

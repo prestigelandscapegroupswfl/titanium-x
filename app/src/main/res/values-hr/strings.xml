@@ -189,7 +189,7 @@
     <string name="hero_director">Redatelj: %1$s</string>
     <string name="hero_writer">Scenarist: %1$s</string>
     <string name="hero_play">Reproduciraj</string>
-    <string name="hero_play_episode">Reproduciraj S%1$d E%2$d</string>
+    <string name="hero_play_episode">Reproduciraj S%1$d · E%2$d</string>
     <string name="hero_add_to_library">Dodaj u biblioteku</string>
     <string name="hero_remove_from_library">Ukloni iz biblioteke</string>
     <string name="hero_mark_watched">Označi kao pogledano</string>
@@ -242,9 +242,9 @@
     <string name="playback_unavailable_message">Reprodukcija ovog naslova nije dostupna s trenutnim postavkama.</string>
     <string name="detail_btn_play">Reproduciraj</string>
     <string name="detail_btn_resume">Nastavi</string>
-    <string name="detail_btn_play_episode">Reproduciraj S%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">Nastavi S%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">Sljedeće S%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">Reproduciraj S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Nastavi S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Sljedeće S%1$d · E%2$d</string>
     <string name="detail_tab_cast">Autor i glumci</string>
     <string name="cast_role_creator">Autor</string>
     <string name="cast_role_director">Redatelj</string>
@@ -257,7 +257,7 @@
     <string name="detail_more_like_this_powered_by_simkl">Pokreće Simkl</string>
     <string name="detail_comments_title">Komentari</string>
     <string name="detail_comments_subtitle">Recenzije s Trakta</string>
-    <string name="detail_comments_subtitle_episode">Recenzije s Trakta za S%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">Recenzije s Trakta za S%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Serija</string>
     <string name="detail_comments_mode_episode">Epizoda</string>
     <string name="detail_comments_mode_episode_change">Promijeni epizodu (%1$s)</string>
@@ -1945,7 +1945,7 @@
     <string name="stream_player_internal">Interni</string>
     <string name="stream_player_external">Vanjski</string>
     <string name="stream_filter_all">Sve</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
 
     <string name="player_no_external_player">Nije pronađen vanjski player</string>
     <string name="player_loading_preparing">Priprema streama…</string>
@@ -1991,7 +1991,7 @@
     <string name="player_ends_at">Završava u %1$s</string>
     <string name="player_live_watched">UŽIVO  %1$s</string>
     <!-- Kôd sezone/epizode u sučelju playera (npr. S01E02). %1$d = sezona, %2$d = epizoda. -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_subtitle_delay">Kašnjenje titlova</string>
     <string name="player_error_title">Pogreška reprodukcije</string>
     <string name="player_go_back">Natrag</string>

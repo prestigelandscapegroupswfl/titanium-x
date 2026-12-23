@@ -2,6 +2,10 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.components.glass.GlassPanelInset
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.overlayGlass
+import com.nuvio.tv.core.util.uppercaseLabel
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -24,12 +28,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -128,18 +134,35 @@ internal fun SubtitleSelectionOverlay(
     var persistedStyleFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
     val sessionPreferredLanguage = remember(visible) { subtitleStyle.preferredLanguage }
     val sessionSecondaryPreferredLanguage = remember(visible) { subtitleStyle.secondaryPreferredLanguage }
-    val sessionShowOnlyPreferredLanguages = remember(visible) { subtitleStyle.filtersToPreferredLanguages }
+    // The side panel lists only the preferred subtitle languages from the settings (when one is set).
+    val sessionShowOnlyPreferredLanguages = remember(visible) { subtitleStyle.hasPreferredSubtitleLanguage }
     val sessionSelectedInternalIndex = remember(visible) { selectedInternalIndex }
     val sessionInternalTracks = remember(visible) { internalTracks.map(TrackInfo::copy) }
-    val sessionAddonSubtitles = remember(visible, addonSubtitles) { addonSubtitles.map(Subtitle::copy) }
     val sessionSelectedAddonSubtitle = remember(visible) { selectedAddonSubtitle?.copy() }
     val sessionInstalledSubtitleAddonOrder = remember(visible) { installedSubtitleAddonOrder.toList() }
+    val sessionAddonSubtitles = remember(visible, addonSubtitles) {
+        dedupeSameSourceSubtitles(
+            subtitles = addonSubtitles.map(Subtitle::copy),
+            addonOrder = sessionInstalledSubtitleAddonOrder
+        )
+    }
+    // When the playing subtitle's row was folded into a same-file row, the check mark moves there.
+    val panelSelectedAddonSubtitle = remember(sessionSelectedAddonSubtitle, sessionAddonSubtitles) {
+        val selected = sessionSelectedAddonSubtitle ?: return@remember null
+        val selectedId = addonSubtitleOptionId(selected)
+        if (selected.isStreamProvided || sessionAddonSubtitles.any { addonSubtitleOptionId(it) == selectedId }) {
+            selected
+        } else {
+            val source = subtitleSourceKey(selected)
+            sessionAddonSubtitles.firstOrNull { !it.isStreamProvided && subtitleSourceKey(it) == source } ?: selected
+        }
+    }
     val sessionIsLoadingAddons = isLoadingAddons
     val sessionSelectedSubtitleLanguageKey = remember(visible) {
         selectedSubtitleLanguageKey(
             internalTracks = sessionInternalTracks,
             selectedInternalIndex = sessionSelectedInternalIndex,
-            selectedAddonSubtitle = sessionSelectedAddonSubtitle
+            selectedAddonSubtitle = panelSelectedAddonSubtitle
         )
     }
     val languageItems = remember(visible, sessionAddonSubtitles) {
@@ -167,7 +190,7 @@ internal fun SubtitleSelectionOverlay(
         val optionId = selectedSubtitleOptionId(
             internalTracks = sessionInternalTracks,
             selectedInternalIndex = sessionSelectedInternalIndex,
-            selectedAddonSubtitle = sessionSelectedAddonSubtitle
+            selectedAddonSubtitle = panelSelectedAddonSubtitle
         )
         optionId.takeIf { sessionInitialLanguageKey == sessionSelectedSubtitleLanguageKey }
     }
@@ -237,6 +260,13 @@ internal fun SubtitleSelectionOverlay(
     var revealStyleRail by remember(visible) {
         mutableStateOf(sessionInitialSelectedOptionId != null)
     }
+    // Side panel pages: languages (with the settings entry under them), one language's
+    // subtitles, or the subtitle style settings. Back and Left return to the languages.
+    var page by remember(visible) { mutableStateOf(SubtitlePanelPage.LANGUAGES) }
+    val settingsEntryRequester = remember { FocusRequester() }
+    val backHeaderRequester = remember { FocusRequester() }
+    var settingsFocusToken by remember(visible) { mutableStateOf(0) }
+    var backHeaderFocusToken by remember(visible) { mutableStateOf(0) }
     var languageFocusToken by remember(visible) { mutableStateOf(0) }
     var optionFocusToken by remember(visible) { mutableStateOf(0) }
     var styleFocusToken by remember(visible) { mutableStateOf(0) }
@@ -275,7 +305,7 @@ internal fun SubtitleSelectionOverlay(
     }
     val styleRequesters = rememberStyleFocusRequesters()
     val optionRailVisible = selectedLanguageKey != SubtitleOffLanguageKey
-    val styleRailVisible = optionRailVisible && (revealStyleRail || subtitleOptions.any { it.isSelected })
+    val styleRailVisible = page == SubtitlePanelPage.STYLE
     val languageTargetKey: String? = remember(languageItems, lastFocusedLanguageKey, selectedLanguageKey) {
         lastFocusedLanguageKey?.takeIf { key -> languageItems.any { it.key == key } }
             ?: selectedLanguageKey.takeIf { key -> languageItems.any { it.key == key } }
@@ -410,6 +440,18 @@ internal fun SubtitleSelectionOverlay(
         )
     }
 
+    fun openLanguagesPage(focusSettings: Boolean) {
+        page = SubtitlePanelPage.LANGUAGES
+        activeRail = OverlayFocusRail.LANGUAGE
+        if (focusSettings) settingsFocusToken += 1 else requestLanguageFocus(selectedLanguageKey)
+    }
+
+    fun openStylePage() {
+        page = SubtitlePanelPage.STYLE
+        revealStyleRail = true
+        requestStyleFocus(targetKey = styleTargetKey, reason = "settings_open")
+    }
+
     fun moveFocusToStyleRail() {
         styleEntryOptionId = optionFocusMemory[selectedLanguageKey]?.takeIf { id ->
             subtitleOptions.any { it.id == id }
@@ -425,27 +467,21 @@ internal fun SubtitleSelectionOverlay(
         onDismiss = onDismiss,
         modifier = modifier,
         captureKeys = false,
-        contentPadding = PaddingValues(start = 52.dp, end = 52.dp, top = 36.dp, bottom = 76.dp)
+        // A side panel: the video stays visible, no full-screen scrim.
+        scrim = false,
+        // The player bar hides while a panel is open, so the panel sits bottom-right.
+        contentPadding = PaddingValues(start = 52.dp, top = GlassPanelInset, end = GlassPanelInset, bottom = GlassPanelInset)
     ) {
+        LaunchedEffect(settingsFocusToken) {
+            if (settingsFocusToken > 0) settingsEntryRequester.requestFocusAfterFrames()
+        }
+        LaunchedEffect(backHeaderFocusToken) {
+            if (backHeaderFocusToken > 0) backHeaderRequester.requestFocusAfterFrames()
+        }
         LaunchedEffect(visible) {
             if (!visible) return@LaunchedEffect
-            if (sessionInitialLanguageKey != SubtitleOffLanguageKey && sessionInitialSelectedOptionId != null) {
-                Log.d(
-                    SubtitleFocusTag,
-                    "overlay_open focus=option selectedLanguage=$sessionInitialLanguageKey selectedOption=$sessionInitialSelectedOptionId showStyle=true"
-                )
-                requestOptionFocus(
-                    targetId = sessionInitialSelectedOptionId,
-                    languageKey = sessionInitialLanguageKey,
-                    reason = "overlay_open"
-                )
-            } else {
-                Log.d(
-                    SubtitleFocusTag,
-                    "overlay_open focus=language selectedLanguage=$sessionInitialLanguageKey showOption=${sessionInitialLanguageKey != SubtitleOffLanguageKey} showStyle=${sessionInitialSelectedOptionId != null}"
-                )
-                requestLanguageFocus(sessionInitialLanguageKey)
-            }
+            // The panel always opens on its languages page, on the current language.
+            requestLanguageFocus(sessionInitialLanguageKey)
         }
 
         LaunchedEffect(visible, sessionInitialLanguageKey, languageItems) {
@@ -497,16 +533,37 @@ internal fun SubtitleSelectionOverlay(
             pendingStyleFocusKey = null
         }
 
-        Column(verticalArrangement = Arrangement.Bottom) {
-            Text(
-                text = stringResource(R.string.subtitle_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.md)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                SubtitleLanguageRail(
+        PlayerPanelBackHandler(active = visible) {
+            // Back on a sub-page returns to the languages instead of closing the panel.
+            // The sync panel over it closes first (the player handles that).
+            if (page == SubtitlePanelPage.LANGUAGES || isSyncPanelOpen) {
+                false
+            } else {
+                openLanguagesPage(focusSettings = page == SubtitlePanelPage.STYLE)
+                true
+            }
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .width(SubtitlePanelWidth)
+                .overlayGlass(GlassShape, NuvioTheme.colors.Secondary)
+                .padding(14.dp)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
+        ) {
+            when (page) {
+                SubtitlePanelPage.LANGUAGES -> {
+                    Text(
+                        text = stringResource(R.string.subtitle_dialog_title).uppercaseLabel(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 6.dp, bottom = NuvioTheme.spacing.xs)
+                    )
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        SubtitleLanguageRail(
+                    width = SubtitlePanelContentWidth,
                     items = languageItems,
                     selectedLanguageKey = selectedLanguageKey,
                     listState = languageListState,
@@ -516,7 +573,7 @@ internal fun SubtitleSelectionOverlay(
                     onFocusRequestConsumed = {
                         pendingLanguageFocusKey = null
                     },
-                    onMoveRight = if (optionRailVisible && subtitleOptions.isNotEmpty()) ::moveFocusToOptionRail else null,
+                    onMoveRight = null,
                     onLanguageSelected = { languageKey ->
                         Log.d(
                             SubtitleFocusTag,
@@ -544,6 +601,8 @@ internal fun SubtitleSelectionOverlay(
                                 optionFocusMemory = optionFocusMemory + (languageKey to nextTargetId)
                             }
                             revealStyleRail = nextSelectedId != null
+                            page = SubtitlePanelPage.OPTIONS
+                            if (nextTargetId == null) backHeaderFocusToken += 1
                             requestOptionFocus(
                                 targetId = nextTargetId,
                                 languageKey = languageKey,
@@ -558,9 +617,37 @@ internal fun SubtitleSelectionOverlay(
                         activeStyleFocusKey = null
                     }
                 )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = NuvioTheme.spacing.xs)
+                            .height(1.dp)
+                            .background(Color.White.copy(alpha = 0.12f))
+                    )
+                    SubtitlePanelRowCard(
+                        label = stringResource(R.string.subtitle_settings_entry),
+                        leading = null,
+                        trailing = "\u203A",
+                        focusRequester = settingsEntryRequester,
+                        onFocused = { activeRail = null },
+                        onClick = ::openStylePage
+                    )
+                }
 
-                RailFadeIn(visible = optionRailVisible) {
-                    SubtitleOptionsRail(
+                SubtitlePanelPage.OPTIONS -> {
+                    SubtitlePanelRowCard(
+                        label = (languageItems.firstOrNull { it.key == selectedLanguageKey }?.label ?: "").uppercaseLabel(),
+                        leading = "\u2039",
+                        trailing = null,
+                        focusRequester = backHeaderRequester,
+                        onFocused = { activeRail = null },
+                        onClick = { openLanguagesPage(focusSettings = false) }
+                    )
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        SubtitleOptionsRail(
+                        width = SubtitlePanelContentWidth,
+                        showTitle = false,
                         selectedLanguageKey = selectedLanguageKey,
                         options = subtitleOptions,
                         hasAvailableLanguages = languageItems.size > 1,
@@ -581,8 +668,8 @@ internal fun SubtitleSelectionOverlay(
                             activeRail = OverlayFocusRail.OPTION
                             activeStyleFocusKey = null
                         },
-                        onMoveLeft = ::moveFocusToLanguageRail,
-                        onMoveRight = ::moveFocusToStyleRail,
+                        onMoveLeft = { openLanguagesPage(focusSettings = false) },
+                        onMoveRight = {},
                         onInternalTrackSelected = { optionId, trackIndex ->
                             selectedOptionId = optionId
                             optionFocusMemory = optionFocusMemory + (selectedLanguageKey to optionId)
@@ -611,15 +698,27 @@ internal fun SubtitleSelectionOverlay(
                             }
                         }
                     )
+                    }
                 }
 
-                RailFadeIn(visible = styleRailVisible) {
-                    SubtitleStyleRail(
+                SubtitlePanelPage.STYLE -> {
+                    SubtitlePanelRowCard(
+                        label = stringResource(R.string.subtitle_settings_entry).uppercaseLabel(),
+                        leading = "\u2039",
+                        trailing = null,
+                        focusRequester = backHeaderRequester,
+                        onFocused = { activeRail = null },
+                        onClick = { openLanguagesPage(focusSettings = true) }
+                    )
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        SubtitleStyleRail(
+                        width = SubtitlePanelContentWidth,
+                        showTitle = false,
                         subtitleStyle = subtitleStyle,
                         isEditingHdrStyle = isEditingHdrStyle,
                         subtitleDelayMs = subtitleDelayMs,
                         listState = styleListState,
-                        onMoveLeft = ::moveFocusBackToOptionRail,
+                        onMoveLeft = { openLanguagesPage(focusSettings = true) },
                         focusRequesters = styleRequesters,
                         onStyleFocused = {
                             activeRail = OverlayFocusRail.STYLE
@@ -632,16 +731,66 @@ internal fun SubtitleSelectionOverlay(
                         isStyleDisabledByLibass = isStyleDisabledByLibass,
                         supportsAssStyleCustomization = supportsAssStyleCustomization
                     )
+                    }
                 }
             }
+            // Only on the short languages page: on the long sub-pages it covered the list.
+            if (page == SubtitlePanelPage.LANGUAGES) {
+                AutoSyncStatusIndicator(subtitleUrl = selectedAddonSubtitle?.url)
+            }
         }
+    }
+}
 
-        AutoSyncStatusIndicator(
-            subtitleUrl = selectedAddonSubtitle?.url,
+private enum class SubtitlePanelPage { LANGUAGES, OPTIONS, STYLE }
+
+internal val SubtitlePanelWidth = 340.dp
+internal val SubtitlePanelContentWidth = 312.dp
+internal val SubtitlePanelColor = Color(0xFF15171C).copy(alpha = 0.86f)
+
+/** A row of a player side panel (subtitles, audio): a settings entry ("›") or a sub-page's back header ("‹"). */
+@Composable
+internal fun SubtitlePanelRowCard(
+    label: String,
+    leading: String?,
+    trailing: String?,
+    focusRequester: FocusRequester,
+    onFocused: () -> Unit,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focusRequester)
+            .onFocusChanged { if (it.isFocused) onFocused() },
+        colors = overlayCardColors(selected = false),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        border = overlayCardBorder(),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+    ) {
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(y = 40.dp)
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = NuvioTheme.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leading != null) {
+                Text(text = leading, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(
+                text = label,
+                style = if (leading != null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+                color = Color.White,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (trailing != null) {
+                Text(text = trailing, style = MaterialTheme.typography.titleMedium, color = NuvioTheme.colors.TextTertiary)
+            }
+        }
     }
 }
 
@@ -672,6 +821,7 @@ private fun RailFadeIn(
 
 @Composable
 private fun SubtitleLanguageRail(
+    width: Dp = 200.dp,
     items: List<SubtitleLanguageRailItem>,
     selectedLanguageKey: String,
     listState: LazyListState,
@@ -705,7 +855,7 @@ private fun SubtitleLanguageRail(
         onFocusRequestConsumed()
     }
 
-    RailColumn(width = 200.dp, title = stringResource(R.string.subtitle_tab_languages)) {
+    RailColumn(width = width, title = null) {
         LazyColumn(
             state = listState,
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
@@ -730,6 +880,8 @@ private fun SubtitleLanguageRail(
 
 @Composable
 private fun SubtitleOptionsRail(
+    width: Dp = 300.dp,
+    showTitle: Boolean = true,
     selectedLanguageKey: String,
     options: List<SubtitleOptionRailItem>,
     hasAvailableLanguages: Boolean,
@@ -787,7 +939,7 @@ private fun SubtitleOptionsRail(
         onFocusRequestConsumed()
     }
 
-    RailColumn(width = 300.dp, title = stringResource(R.string.subtitle_dialog_title)) {
+    RailColumn(width = width, title = if (showTitle) stringResource(R.string.subtitle_dialog_title) else null) {
         when {
             selectedLanguageKey == SubtitleOffLanguageKey && hasAvailableLanguages -> {
                 OverlayEmptyCard(text = stringResource(R.string.subtitle_none))
@@ -845,6 +997,8 @@ private fun SubtitleOptionsRail(
 
 @Composable
 private fun SubtitleStyleRail(
+    width: Dp = 280.dp,
+    showTitle: Boolean = true,
     subtitleStyle: SubtitleStyleSettings,
     isEditingHdrStyle: Boolean,
     subtitleDelayMs: Int,
@@ -875,8 +1029,8 @@ private fun SubtitleStyleRail(
         Modifier
     }
     RailColumn(
-        width = 280.dp,
-        title = stringResource(R.string.subtitle_style_title)
+        width = width,
+        title = if (showTitle) stringResource(R.string.subtitle_style_title) else null
     ) {
         LazyColumn(
             state = listState,
@@ -1181,7 +1335,7 @@ private fun SubtitleStyleRail(
 @Composable
 private fun RailColumn(
     width: androidx.compose.ui.unit.Dp,
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -1189,11 +1343,13 @@ private fun RailColumn(
         modifier = modifier.width(width),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = NuvioTheme.colors.TextTertiary
-        )
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = NuvioTheme.colors.TextTertiary
+            )
+        }
         content()
     }
 }
@@ -1416,7 +1572,7 @@ private fun CountBadge(
         modifier = Modifier
             .background(
                 color = if (selected) {
-                    Color.White.copy(alpha = 0.18f)
+                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.18f)
                 } else {
                     NuvioTheme.colors.Secondary.copy(alpha = 0.85f)
                 },
@@ -1427,7 +1583,7 @@ private fun CountBadge(
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.OnSecondary
+            color = NuvioTheme.colors.OnSecondary
         )
     }
 }
@@ -1844,7 +2000,7 @@ private fun ColorChip(
 @Composable
 private fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
     containerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent,
-    focusedContainerColor = if (selected) NuvioTheme.colors.Secondary else Color.Transparent
+    focusedContainerColor = if (selected) NuvioTheme.colors.Secondary else NuvioTheme.colors.Secondary.copy(alpha = 0.16f)
 )
 
 @Composable
@@ -2028,6 +2184,53 @@ private data class SubtitleOptionRailItem(
     val internalTrackIndex: Int? = null,
     val addonSubtitle: Subtitle? = null
 )
+
+/**
+ * Some addons re-serve another addon's file under their own name (Türkçe Altyazı+ wraps
+ * OpenSubtitles v3 files in a base64 JSON path segment carrying `subUrl`). The panel shows each
+ * source file once: the copy from the addon listed first in the user's addon order.
+ */
+private fun dedupeSameSourceSubtitles(
+    subtitles: List<Subtitle>,
+    addonOrder: List<String>
+): List<Subtitle> {
+    if (subtitles.size < 2) return subtitles
+    val orderIndex = addonOrder.withIndex().associate { (index, name) -> name to index }
+    val keeperBySource = HashMap<String, Subtitle>()
+    subtitles.forEach { subtitle ->
+        if (subtitle.isStreamProvided) return@forEach
+        val source = subtitleSourceKey(subtitle)
+        val current = keeperBySource[source]
+        if (current == null ||
+            (orderIndex[subtitle.addonName] ?: Int.MAX_VALUE) < (orderIndex[current.addonName] ?: Int.MAX_VALUE)
+        ) {
+            keeperBySource[source] = subtitle
+        }
+    }
+    val keepers = keeperBySource.values.toHashSet()
+    return subtitles.filter { it.isStreamProvided || it in keepers }
+}
+
+/** The file a subtitle really points at: the wrapped `subUrl` when an addon proxies one, else its URL. */
+private fun subtitleSourceKey(subtitle: Subtitle): String {
+    val lang = normalizeOverlayLanguageKey(subtitle.lang)
+    val segment = subtitle.url.substringBefore('?').trimEnd('/').substringAfterLast('/').substringBefore('.')
+    val wrapped = if (segment.length >= 16) {
+        runCatching {
+            val text = String(
+                android.util.Base64.decode(
+                    segment,
+                    android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+                ),
+                Charsets.UTF_8
+            )
+            if (text.startsWith("{")) org.json.JSONObject(text).optString("subUrl").takeIf { it.isNotBlank() } else null
+        }.getOrNull()
+    } else {
+        null
+    }
+    return "$lang|${wrapped ?: subtitle.url}"
+}
 
 private fun buildSubtitleLanguageRailItems(
     internalTracks: List<TrackInfo>,

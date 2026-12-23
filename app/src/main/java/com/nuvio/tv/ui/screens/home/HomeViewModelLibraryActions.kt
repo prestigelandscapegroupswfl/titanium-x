@@ -506,3 +506,10 @@ private fun MetaPreview.toLibraryEntryInput(addonBaseUrl: String?): LibraryEntry
         addonBaseUrl = addonBaseUrl
     )
 }
+
+/** Sets the card style of one Modern home row; null follows the global setting. */
+fun HomeViewModel.setRowPosterStyle(rowKey: String, style: com.nuvio.tv.domain.model.HomeRowStyle?) {
+    viewModelScope.launch {
+        layoutPreferenceDataStore.setRowPosterStyle(rowKey, style)
+    }
+}

@@ -185,7 +185,7 @@
     <string name="hero_director">Regisseur: %1$s</string>
     <string name="hero_writer">Schrijver: %1$s</string>
     <string name="hero_play">Afspelen</string>
-    <string name="hero_play_episode">Speel S%1$d A%2$d</string>
+    <string name="hero_play_episode">Speel S%1$d · A%2$d</string>
     <string name="hero_add_to_library">Toevoegen aan bibliotheek</string>
     <string name="hero_remove_from_library">Verwijderen uit bibliotheek</string>
     <string name="hero_mark_watched">Markeren als bekeken</string>
@@ -240,9 +240,9 @@
 
     <string name="detail_btn_play">Afspelen</string>
     <string name="detail_btn_resume">Hervatten</string>
-    <string name="detail_btn_play_episode">Speel S%1$d A%2$d</string>
-    <string name="detail_btn_resume_episode">Hervat S%1$d A%2$d</string>
-    <string name="detail_btn_next_episode">Volgende S%1$d A%2$d</string>
+    <string name="detail_btn_play_episode">Speel S%1$d · A%2$d</string>
+    <string name="detail_btn_resume_episode">Hervat S%1$d · A%2$d</string>
+    <string name="detail_btn_next_episode">Volgende S%1$d · A%2$d</string>
     <string name="detail_tab_cast">Maker en cast</string>
     <string name="cast_role_creator">Maker</string>
     <string name="cast_role_director">Regisseur</string>
@@ -255,7 +255,7 @@
     <string name="detail_more_like_this_powered_by_simkl">Mogelijk gemaakt door Simkl</string>
     <string name="detail_comments_title">Reacties</string>
     <string name="detail_comments_subtitle">Recensies van Trakt</string>
-    <string name="detail_comments_subtitle_episode">Recensies van Trakt voor S%1$dA%2$d</string>
+    <string name="detail_comments_subtitle_episode">Recensies van Trakt voor S%1$d · A%2$d</string>
     <string name="detail_comments_mode_show">Serie</string>
     <string name="detail_comments_mode_episode">Aflevering</string>
     <string name="detail_comments_mode_episode_change">Aflevering wijzigen (%1$s)</string>
@@ -1948,7 +1948,7 @@
     <string name="stream_player_internal">Intern</string>
     <string name="stream_player_external">Extern</string>
     <string name="stream_filter_all">Alle</string>
-    <string name="stream_episode_label">S%1$d A%2$d</string>
+    <string name="stream_episode_label">S%1$d · A%2$d</string>
 
     <string name="player_no_external_player">Geen externe speler gevonden</string>
     <string name="player_loading_preparing">Stream voorbereiden…</string>
@@ -1994,7 +1994,7 @@
     <string name="player_ends_at">Eindigt om %1$s</string>
     <string name="player_live_watched">LIVE  %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">S%1$d A%2$d</string>
+    <string name="season_episode_format">S%1$d · A%2$d</string>
     <string name="player_subtitle_delay">Ondertitelvertraging</string>
     <string name="player_error_title">Afspeelfout</string>
     <string name="player_go_back">Terug</string>

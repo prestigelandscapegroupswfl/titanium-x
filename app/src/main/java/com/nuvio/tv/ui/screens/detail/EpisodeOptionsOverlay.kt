@@ -1,5 +1,9 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.UiEffects
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.overlayGlass
+import com.nuvio.tv.ui.components.glass.QuickRow
 import com.nuvio.tv.ui.util.towardEnd
 import com.nuvio.tv.ui.util.isRtlLayout
 import android.content.Context
@@ -70,7 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -204,7 +208,7 @@ internal fun EpisodeOptionsOverlay(
         )
     }
     val ratingLabel = remember(imdbRating) {
-        imdbRating?.takeIf { it > 0.0 }?.let { String.format(Locale.US, "%.1f", it) }
+        imdbRating?.takeIf { it > 0.0 }?.let { String.format("%.1f", it) }
     }
     val episodeLabel = when {
         episode.season != null && episode.episode != null -> {
@@ -339,6 +343,7 @@ internal fun EpisodeOptionsOverlay(
         }
     }
 
+    com.nuvio.tv.ui.components.OpenWindows.Track()
     Dialog(
         onDismissRequest = {
             if (ratingPageVisible) showRating = false else onDismiss()
@@ -570,15 +575,18 @@ internal fun EpisodeOptionsOverlay(
                                         false
                                     }
                                 }
+                                .overlayGlass(GlassShape, NuvioTheme.colors.Secondary)
+                                .padding(8.dp)
                                 .focusGroup(),
-                            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             actions.forEachIndexed { index, action ->
-                                Button(
+                                QuickRow(
+                                    label = action.label,
+                                    accent = NuvioTheme.colors.Secondary,
                                     onClick = action.onClick,
                                     enabled = action.enabled,
                                     modifier = Modifier
-                                        .fillMaxWidth()
                                         .then(
                                             if (isNoneStyle) {
                                                 Modifier
@@ -605,14 +613,8 @@ internal fun EpisodeOptionsOverlay(
                                             } else {
                                                 Modifier
                                             }
-                                        ),
-                                    colors = ButtonDefaults.colors(
-                                        containerColor = NuvioTheme.colors.BackgroundCard,
-                                        contentColor = NuvioTheme.colors.TextPrimary
-                                    )
-                                ) {
-                                    Text(action.label)
-                                }
+                                        )
+                                )
                             }
                         }
                     }
@@ -724,7 +726,7 @@ internal fun episodeOverlayBackdropRequest(
         .data(url)
         .memoryCacheKey(cacheKey)
         .diskCacheKey(url)
-        .crossfade(true)
+        .crossfade(!UiEffects.lightMode.value)
         .size(width = widthPx, height = heightPx)
         .apply {
             // The decode size above already shrinks the backdrop for blurring.

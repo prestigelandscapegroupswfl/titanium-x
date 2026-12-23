@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">試行回数が多すぎます。数分後にもう一度お試しください。</string>
     <string name="party_error_network">ウォッチパーティーに接続できませんでした。接続を確認してください。</string>
     <string name="party_source">パーティーのソース</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">再生を操作できるのは自分だけ</string>
     <string name="party_host_only_description">他の人も自分の画面だけ一時停止や巻き戻しができます。</string>
     <string name="party_host_only_note">再生を操作できるのはホストだけです</string>

@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">יותר מדי ניסיונות. יש לנסות שוב בעוד כמה דקות.</string>
     <string name="party_error_network">לא ניתן להתחבר למסיבת הצפייה. יש לבדוק את החיבור לאינטרנט.</string>
     <string name="party_source">המקור של המסיבה</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">שליטה בהפעלה למארח בלבד</string>
     <string name="party_host_only_description">אחרים עדיין יכולים להשהות או להריץ אחורה עבור עצמם.</string>
     <string name="party_host_only_note">רק המארח שולט בהפעלה</string>

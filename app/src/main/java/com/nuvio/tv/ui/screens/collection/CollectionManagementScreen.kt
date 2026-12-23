@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Button
+import com.nuvio.tv.ui.components.glass.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -524,9 +524,9 @@ internal fun ImportContent(
                         colors = if (isSelected) {
                             ButtonDefaults.colors(
                                 containerColor = NuvioTheme.colors.Primary,
-                                contentColor = NuvioTheme.colors.Background,
+                                contentColor = if (com.nuvio.tv.ui.components.glass.LocalOnGlass.current) com.nuvio.tv.ui.components.glass.OverlayGlass else NuvioTheme.colors.Background,
                                 focusedContainerColor = NuvioTheme.colors.Primary,
-                                focusedContentColor = NuvioTheme.colors.Background
+                                focusedContentColor = if (com.nuvio.tv.ui.components.glass.LocalOnGlass.current) com.nuvio.tv.ui.components.glass.OverlayGlass else NuvioTheme.colors.Background
                             )
                         } else {
                             ButtonDefaults.colors(

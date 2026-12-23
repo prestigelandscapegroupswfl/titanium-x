@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Hiciste demasiados intentos. Vuelve a intentarlo en unos minutos.</string>
     <string name="party_error_network">No se pudo conectar con la sesión para ver en grupo. Revisa tu conexión.</string>
     <string name="party_source">Fuente del grupo</string>
-    <string name="party_episode_format">T%1$d E%2$d</string>
+    <string name="party_episode_format">T%1$d · E%2$d</string>
     <string name="party_host_only_title">Solo el anfitrión puede controlar la reproducción</string>
     <string name="party_host_only_description">Los demás pueden pausar o retroceder por su cuenta.</string>
     <string name="party_host_only_note">Solo el anfitrión puede controlar la reproducción</string>

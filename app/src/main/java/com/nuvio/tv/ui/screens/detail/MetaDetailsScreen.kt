@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.core.tracking.providerId
 import com.nuvio.tv.ui.util.isRtlLayout
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
@@ -25,6 +26,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -56,7 +59,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.nuvio.tv.core.artwork.withArtworkChoice
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -778,7 +783,7 @@ fun MetaDetailsScreen(
                         entryEpisodeFocus != null || returnFocusEpisode != null -> 0.15f
                         else -> 1f
                     },
-                    animationSpec = tween(durationMillis = 800),
+                    animationSpec = detailFadeSpec(),
                     label = "loadingBackdropFade"
                 )
                 if (playOnLoad && !playOnLoadReturnContentRevealed) {
@@ -843,7 +848,20 @@ fun MetaDetailsScreen(
                 )
             }
             uiState.meta != null -> {
-                val meta = uiState.meta!!
+                // Hand-picked backdrop and logo ("Change artwork") replace the usual ones everywhere
+                // on this page, and so reach the player and the trailer handoff too.
+                val sourceMeta = uiState.meta!!
+                val artworkChoices by com.nuvio.tv.core.artwork.ArtworkChoices.state.collectAsState()
+                val artworkChoice = artworkChoices[com.nuvio.tv.core.artwork.ArtworkChoices.key(sourceMeta.id)]
+                val meta = remember(sourceMeta, artworkChoice) { sourceMeta.withArtworkChoice(artworkChoice) }
+                var showArtworkPicker by remember { mutableStateOf(false) }
+                if (showArtworkPicker) {
+                    ArtworkPickerDialog(
+                        meta = sourceMeta,
+                        current = artworkChoice,
+                        onDismiss = { showArtworkPicker = false }
+                    )
+                }
                 val context = LocalContext.current
                 val genresString = remember(meta.genres) {
                     meta.genres.takeIf { it.isNotEmpty() }
@@ -996,6 +1014,7 @@ fun MetaDetailsScreen(
                     PlaybackHandoffBackdrop(backdropUrl = heroBackdropUrl ?: meta.backdropUrl)
                 }
                 MetaDetailsContent(
+                    onChangeArtwork = { showArtworkPicker = true },
                     modifier = Modifier.graphicsLayer {
                         alpha = playOnLoadReturnContentAlpha
                     },
@@ -1292,7 +1311,7 @@ fun MetaDetailsScreen(
                         } else {
                             NuvioTheme.colors.BackgroundElevated
                         },
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     )
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
@@ -1465,8 +1484,10 @@ private fun MetaDetailsContent(
     onNavigateToCastDetail: (personId: Int, personName: String, preferCrew: Boolean) -> Unit = { _, _, _ -> },
     onNavigateToTmdbEntityBrowse: (entityKind: String, entityId: Int, entityName: String, sourceType: String) -> Unit = { _, _, _, _ -> },
     onNavigateToDetail: (itemId: String, itemType: String, addonBaseUrl: String?) -> Unit = { _, _, _ -> },
-    onPosterLongPress: (MetaPreview) -> Unit = {}
+    onPosterLongPress: (MetaPreview) -> Unit = {},
+    onChangeArtwork: (() -> Unit)? = null
 ) {
+    com.nuvio.tv.ui.theme.PosterAccentEffect(imageUrl = meta.poster ?: meta.background, settleMillis = 0L, logoUrl = meta.logo)
     val playbackAvailability = LocalPlaybackAvailability.current
     val canLoadMoreComments = commentsCurrentPage in 1 until commentsPageCount
     val selectedCommentIndex = remember(comments, selectedComment?.id) {
@@ -1546,6 +1567,7 @@ private fun MetaDetailsContent(
     val commentsRowEntryFocusRequester = remember { FocusRequester() }
     val networkSectionFocusRequester = remember { FocusRequester() }
     val productionSectionFocusRequester = remember { FocusRequester() }
+    val ratingsOverviewFocusRequester = remember { FocusRequester() }
     var pendingRestoreType by rememberSaveable { mutableStateOf<RestoreTarget?>(null) }
     var pendingRestoreEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRestoreCastPersonId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -1643,7 +1665,10 @@ private fun MetaDetailsContent(
                 containerSize: Float
             ): Float {
                 if (detailFastScrolling) return 0f
+                // The seasons and episodes move as one block nearly as tall as the screen. Centering it
+                // cut off the top of the season posters, so nothing scrolls past its own top edge.
                 return defaultBringIntoViewSpec.calculateScrollDistance(offset, size, containerSize)
+                    .coerceAtMost(offset)
             }
         }
     }
@@ -2358,11 +2383,21 @@ private fun MetaDetailsContent(
         } else {
             castTabFocusRequester
         }
-    val episodesDownFocusRequester = when {
+    // Legacy "Puanlar" sits between the episodes (or a movie's hero) and the people tabs, as
+    // one focus stop.
+    val showRatingsOverview = visibleMdbListRatings?.isEmpty() == false
+    val belowRatingsOverviewFocusRequester = when {
         hasVisiblePeopleTabs -> activePeopleTabFocusRequester
         activePeopleTab == PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
         else -> null
     }
+    // Into the section by plain focus search: the LazyColumn lays out items below the viewport
+    // until it finds a focus target, which an explicit requester to an item not composed yet
+    // cannot do.
+    val episodesDownFocusRequester =
+        if (showRatingsOverview) null else belowRatingsOverviewFocusRequester
+    val aboveCastFocusRequester =
+        if (showRatingsOverview) ratingsOverviewFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester
     val commentsUpFocusRequester = when {
         shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
         hasVisiblePeopleSection -> when (activePeopleTab) {
@@ -2372,7 +2407,7 @@ private fun MetaDetailsContent(
             PeopleSectionTab.COLLECTION -> collectionSectionFocusRequester
             PeopleSectionTab.RATINGS -> ratingsGridFocusRequester
         }
-        isSeries -> seasonDownFocusRequester ?: heroPlayFocusRequester
+        isSeries || showRatingsOverview -> aboveCastFocusRequester
         else -> heroPlayFocusRequester
     }
     val canToggleEpisodeComments = isSeries && episodesForSeason.isNotEmpty()
@@ -2542,7 +2577,10 @@ private fun MetaDetailsContent(
         } else {
             ImageRequest.Builder(localContext)
                 .data(backdropDataUrl)
-                .apply { if (shouldShowSeedBackdropUnderlay) crossfade(400) else if (hasHeroBackdrop) crossfade(false) else crossfade(400) }
+                .apply {
+                    val fades = shouldShowSeedBackdropUnderlay || !hasHeroBackdrop
+                    if (fades && !UiEffects.lightMode.value) crossfade(400) else crossfade(false)
+                }
                 .size(width = backdropWidthPx, height = backdropHeightPx)
                 .build()
         }
@@ -2641,6 +2679,8 @@ private fun MetaDetailsContent(
             .onPreviewKeyEvent { randomEpisodePlaybackPending }
     ) {
         // Sticky background — backdrop or trailer
+        val scrollFadeRangePx = with(LocalDensity.current) { DETAIL_SCROLL_FADE_RANGE.toPx() }
+        val detailTint = rememberDetailTint(backdropDataUrl, backgroundColor)
         BackdropLayer(
             backdropRequest = backdropRequest,
             heroBackdropRequest = if (shouldShowSeedBackdropUnderlay) heroBackdropRequest else null,
@@ -2657,11 +2697,14 @@ private fun MetaDetailsContent(
             onTrailerProgressChanged = onTrailerProgressChanged,
             onTrailerEnded = onTrailerEnded,
             isScrolledPastHero = isScrolledPastHero,
+            scrollFade = { detailScrollFade(listState, scrollFadeRangePx) },
+            tint = detailTint,
             leftGradient = leftGradientBitmap,
             bottomGradient = bottomGradientBitmap,
         )
 
         // Single scrollable column with hero + content
+        com.nuvio.tv.ui.components.AmbientAccentGlow(modifier = Modifier.matchParentSize(), intensity = 0.8f)
         CompositionLocalProvider(
             // The hero grows to full height during a trailer; keep the list from
             // scrolling to follow the focused hero while it resizes.
@@ -2775,6 +2818,7 @@ private fun MetaDetailsContent(
                                 name == "season_tabs" -> selectedSeasonFocusRequester
                                 name.startsWith("episodes_") ->
                                     seasonDownFocusRequester ?: selectedSeasonFocusRequester
+                                name == "ratings_overview" -> ratingsOverviewFocusRequester
                                 name == "cast_more_like_tabs" -> activePeopleTabFocusRequester
                                 name == "cast_or_more_like" -> when (activePeopleTab) {
                                     PeopleSectionTab.CAST -> castSectionFocusRequester
@@ -2828,6 +2872,7 @@ private fun MetaDetailsContent(
                     HeroContentSection(
                         meta = meta,
                         nextEpisode = nextEpisode,
+                        playVideo = heroVideo,
                         nextToWatch = nextToWatch,
                         onPlayClick = { if (shufflePoolEmpty) showRandomEpisodeOverlay = true else heroPlayClick() },
                         isPlayEnabled = shufflePoolEmpty || isPlayEnabled,
@@ -2871,6 +2916,7 @@ private fun MetaDetailsContent(
                         randomEpisodeFocusRequester = randomEpisodeFocusRequester,
                         hideLogoDuringTrailer = hideLogoDuringTrailer,
                         isTrailerPlaying = isTrailerPlaying,
+                        onChangeArtwork = onChangeArtwork,
                         playButtonFocusRequester = heroPlayButtonFocusRequester,
                         onHeroActionFocused = {
                             if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
@@ -2901,6 +2947,11 @@ private fun MetaDetailsContent(
             val showEpisodesRow = isSeries && seasons.isNotEmpty()
             if (showSeasonTabs) {
                 item(key = "season_tabs", contentType = "season_tabs") {
+                    val seasonProgress = remember(meta.videos, episodeProgressMap, watchedEpisodes) {
+                        seasonWatchedFractions(meta.videos) { key ->
+                            episodeProgressMap[key]?.isCompleted() == true || key in watchedEpisodes
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .onSizeChanged { seasonTabsHeightPx = it.height }
@@ -2925,7 +2976,8 @@ private fun MetaDetailsContent(
                             upFocusRequester = heroPlayFocusRequester,
                             downFocusRequester = seasonDownFocusRequester,
                             isFocusEnabled = pendingRestoreType != RestoreTarget.EPISODE,
-                            posterStyle = seasonPosterStyle
+                            posterStyle = seasonPosterStyle,
+                            seasonProgress = seasonProgress
                         )
                     }
                 }
@@ -3099,6 +3151,19 @@ private fun MetaDetailsContent(
             }
         }
 
+        // Legacy "Puanlar": average card + one tile per source (series: under the episodes,
+        // movies: under the hero). One focus stop, so Down brings it on screen.
+        if (visibleMdbListRatings?.isEmpty() == false) {
+            item(key = "ratings_overview", contentType = "ratings_overview") {
+                RatingsOverviewSection(
+                    ratings = visibleMdbListRatings,
+                    focusRequester = ratingsOverviewFocusRequester,
+                    downFocusRequester = belowRatingsOverviewFocusRequester,
+                    modifier = Modifier.padding(top = NuvioTheme.spacing.lg, bottom = NuvioTheme.spacing.md)
+                )
+            }
+        }
+
         // Cast / More like this section
         if (hasVisiblePeopleSection) {
                 if (hasVisiblePeopleTabs) {
@@ -3107,7 +3172,7 @@ private fun MetaDetailsContent(
                             activeTab = activePeopleTab,
                             tabs = visiblePeopleTabItems,
                             tabsCanFocus = pendingRestoreType != RestoreTarget.COMPANY_OR_NETWORK,
-                            upFocusRequester = seasonDownFocusRequester ?: heroPlayFocusRequester,
+                            upFocusRequester = aboveCastFocusRequester,
                             ratingsDownFocusRequester = ratingsContentFocusRequester,
                             onTabFocused = { tab ->
                                 val lockedTab = when (pendingRestoreType) {
@@ -3150,7 +3215,7 @@ private fun MetaDetailsContent(
                                     listState = castRowListState,
                                     title = if (hasVisiblePeopleTabs) "" else strTabCast,
                                     leadingCast = directorWriterMembers,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) castTabFocusRequester else aboveCastFocusRequester,
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     sectionFocusRequester = castSectionFocusRequester,
                                     restorePersonId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.CAST_MEMBER) pendingRestoreCastPersonId else null,
@@ -3184,7 +3249,7 @@ private fun MetaDetailsContent(
                                     listState = moreLikeThisListState,
                                     sourceLabel = moreLikeThisSourceLabel,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) moreLikeTabFocusRequester else aboveCastFocusRequester,
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     sectionFocusRequester = moreLikeSectionFocusRequester,
                                     restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) pendingRestoreMoreLikeItemId else null,
@@ -3216,7 +3281,7 @@ private fun MetaDetailsContent(
                                     fallbackThumbnail = meta.backdropUrl,
                                     listState = trailerListState,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) trailerTabFocusRequester else aboveCastFocusRequester,
                                     downFocusRequester = when {
                                         shouldSplitCollection && collection.isNotEmpty() -> collectionSectionFocusRequester
                                         shouldShowCommentsSection && canToggleEpisodeComments -> commentsSelectedModeFocusRequester
@@ -3240,7 +3305,7 @@ private fun MetaDetailsContent(
                                     items = collection,
                                     listState = collectionListState,
                                     posterCardCornerRadius = posterCardCornerRadiusDp.dp,
-                                    upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else seasonDownFocusRequester ?: heroPlayFocusRequester,
+                                    upFocusRequester = if (hasVisiblePeopleTabs) collectionTabFocusRequester else aboveCastFocusRequester,
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     sectionFocusRequester = collectionSectionFocusRequester,
                                     restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
@@ -3276,7 +3341,7 @@ private fun MetaDetailsContent(
                                     upFocusRequester = if (hasVisiblePeopleTabs) {
                                         ratingsTabFocusRequester
                                     } else {
-                                        seasonDownFocusRequester ?: heroPlayFocusRequester
+                                        aboveCastFocusRequester
                                     },
                                     downFocusRequester = if (shouldShowCommentsSection && canToggleEpisodeComments) commentsSelectedModeFocusRequester else null,
                                     firstItemFocusRequester = ratingsContentFocusRequester,
@@ -3303,10 +3368,10 @@ private fun MetaDetailsContent(
                                 PeopleSectionTab.MORE_LIKE_THIS -> moreLikeSectionFocusRequester
                                 PeopleSectionTab.TRAILER -> trailerSectionFocusRequester
                                 PeopleSectionTab.RATINGS -> ratingsContentFocusRequester
-                                else -> seasonDownFocusRequester ?: heroPlayFocusRequester
+                                else -> aboveCastFocusRequester
                             }
                         } else {
-                            seasonDownFocusRequester ?: heroPlayFocusRequester
+                            aboveCastFocusRequester
                         },
                         sectionFocusRequester = collectionSectionFocusRequester,
                         restoreItemId = if (!childOverlayVisible && pendingRestoreType == RestoreTarget.COLLECTION) pendingRestoreCollectionItemId else null,
@@ -3527,7 +3592,7 @@ private fun MetaDetailsContent(
         if (showHeroPlayOptionsDialog && isPlayEnabled) {
             PlayManualOverrideDialog(
                 title = meta.name,
-                subtitle = nextToWatch?.displayText ?: stringResource(R.string.hero_play),
+                subtitle = playButtonText(nextToWatch, isMovieWatched) ?: stringResource(R.string.hero_play),
                 onDismiss = { showHeroPlayOptionsDialog = false },
                 showPlayManually = showManualPlayOption,
                 onPlayManually = {
@@ -3691,6 +3756,9 @@ private fun Modifier.fadeBelowHero(
     }
 }
 
+/** Scrolling this far takes the art from fully visible to fully sunk. */
+private val DETAIL_SCROLL_FADE_RANGE = 160.dp
+
 @Composable
 private fun BackdropLayer(
     backdropRequest: ImageRequest,
@@ -3708,6 +3776,8 @@ private fun BackdropLayer(
     onTrailerProgressChanged: (Long, Long) -> Unit,
     onTrailerEnded: () -> Unit,
     isScrolledPastHero: Boolean,
+    scrollFade: () -> Float,
+    tint: State<Color>,
     leftGradient: ImageBitmap,
     bottomGradient: ImageBitmap,
 ) {
@@ -3718,7 +3788,8 @@ private fun BackdropLayer(
         isBackgroundTrailerPlaying && pauseBackgroundTrailerOnScroll && isScrolledPastHero
     val isBackgroundTrailerVisible = isBackgroundTrailerPlaying && !isBackgroundTrailerPaused
     val isTrailerPlaybackPaused =
-        isTrailerPaused || isBackgroundTrailerPaused || LocalDetailChildOverlayVisible.current
+        isTrailerPaused || isBackgroundTrailerPaused || LocalDetailChildOverlayVisible.current ||
+            com.nuvio.tv.ui.components.OpenWindows.anyOpen
     // Keep the backdrop until the trailer has a frame to show; the request alone can be many
     // seconds ahead of it while the stream is fetched and buffered.
     // Keyed on "any trailer playing" rather than the individual modes: switching between the
@@ -3735,25 +3806,23 @@ private fun BackdropLayer(
         targetValue = when {
             isTrailerPlaying && isTrailerShown -> 0f
             isBackgroundTrailerVisible && isTrailerShown -> 0f
-            isScrolledPastHero -> 0.15f
             else -> 1f
         },
-        animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
+        animationSpec = detailFadeSpec(),
         label = "backdropFade"
     )
     val trailerAlphaState = animateFloatAsState(
         targetValue = when {
             isTrailerPlaying -> 1f
             !isBackgroundTrailerVisible -> 0f
-            isScrolledPastHero -> 0.15f
             else -> 1f
         },
-        animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
+        animationSpec = detailFadeSpec(),
         label = "trailerFade"
     )
     val gradientAlphaState = animateFloatAsState(
-        targetValue = if ((isTrailerPlaying && isTrailerShown) || isScrolledPastHero) 0f else 1f,
-        animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
+        targetValue = if (isTrailerPlaying && isTrailerShown) 0f else 1f,
+        animationSpec = detailFadeSpec(),
         label = "gradientFade"
     )
     Box(modifier = Modifier.fillMaxSize()) {
@@ -3829,6 +3898,7 @@ private fun BackdropLayer(
                 onFirstFrameRendered = { isTrailerRendered = true },
                 cropToFill = isBackgroundTrailerPlaying,
                 autoCropLetterbox = isBackgroundTrailerPlaying,
+                maxFillZoom = com.nuvio.tv.core.player.MAX_BACKGROUND_TRAILER_ZOOM,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -3861,6 +3931,12 @@ private fun BackdropLayer(
                                 alpha = gradientAlphaState.value,
                                 filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
                             )
+                        }
+                        // Over the art and its gradient: the page sinks into a dark tone of the art
+                        // as it scrolls. A full-screen trailer is never covered.
+                        val covered = if (isTrailerPlaying) 0f else scrollFade()
+                        if (covered > 0f) {
+                            drawRect(color = tint.value, alpha = covered * DETAIL_SCROLL_TINT_MAX_ALPHA)
                         }
                     }
                 }
@@ -3972,7 +4048,7 @@ private fun PeopleSectionTabButton(
         border = CardDefaults.border(
             focusedBorder = Border(
                 border = BorderStroke(NuvioTheme.spacing.none, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.xl)
+                shape = RoundedCornerShape(NuvioTheme.radii.md)
             )
         ),
         scale = CardDefaults.scale(focusedScale = 1.03f)
@@ -3990,3 +4066,6 @@ private fun PeopleSectionTabButton(
     }
 }
 
+/** Fade between the details backdrop and its trailer; immediate in light mode. */
+private fun detailFadeSpec(): AnimationSpec<Float> =
+    if (UiEffects.lightMode.value) snap() else tween(durationMillis = 800)

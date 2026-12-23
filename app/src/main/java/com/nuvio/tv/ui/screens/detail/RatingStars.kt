@@ -78,7 +78,7 @@ internal fun RatingStars(
     var focused by remember { mutableStateOf(false) }
     var confirmArmed by remember { mutableStateOf(false) }
     val description = stringResource(R.string.rating_value, value.toString())
-    val shape = RoundedCornerShape(NuvioTheme.radii.xl)
+    val shape = RoundedCornerShape(NuvioTheme.radii.md)
     val container by animateColorAsState(
         targetValue = if (focused) NuvioTheme.colors.FocusBackground.copy(alpha = 0.32f) else Color.Transparent,
         animationSpec = tween(durationMillis = 180),

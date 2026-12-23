@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.ambient
 
 import android.content.Context
+import com.nuvio.tv.R
 import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.core.tmdb.MetaPreviewEnricher
 import com.nuvio.tv.core.util.filterReleasedItems
@@ -8,6 +9,7 @@ import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.mediaserver.ServerCatalog
 import com.nuvio.tv.domain.model.AmbientModeSettings
+import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.enabledAddons
 import com.nuvio.tv.domain.model.skipStep
@@ -15,6 +17,7 @@ import com.nuvio.tv.domain.model.supportsExtra
 import com.nuvio.tv.domain.repository.AddonRepository
 import com.nuvio.tv.domain.repository.CatalogRepository
 import com.nuvio.tv.ui.screens.home.shouldShowOnHome
+import com.nuvio.tv.ui.util.formatHeroRuntime
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.async
@@ -23,12 +26,22 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import java.time.LocalDate
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val ITEMS_PER_CATALOG = 10
 private const val MAX_SLIDES = 30
 private const val MAX_GENRES = 3
+
+private val YEARS_REGEX = Regex("""\b(\d{4})\b(?:\s*[-–—]\s*(\d{4})\b)?""")
+
+/** "2008 – 2013" for a show that has ended, the first year alone for anything else. */
+internal fun ambientYears(releaseInfo: String?): String? {
+    val match = YEARS_REGEX.find(releaseInfo.orEmpty()) ?: return null
+    val (start, end) = match.destructured
+    return if (end.isEmpty() || end == start) start else "$start – $end"
+}
 
 @Singleton
 class AmbientSlideLoader @Inject constructor(
@@ -93,7 +106,18 @@ class AmbientSlideLoader @Inject constructor(
             title = name,
             backdropUrl = backdrop,
             logoUrl = logo?.takeIf { it.isNotBlank() },
-            genres = genres.take(MAX_GENRES).map { localizedGenreLabel(context, it) }
+            genres = genres.take(MAX_GENRES).map { localizedGenreLabel(context, it) },
+            facts = listOfNotNull(ambientYears(releaseInfo), lengthLabel()),
+            imdbRating = imdbRating?.takeIf { it > 0f }?.let { String.format(Locale.getDefault(), "%.1f", it) }
         )
     }
+
+    /** A film's length, or how many seasons a show has. */
+    private fun MetaPreview.lengthLabel(): String? =
+        if (type == ContentType.SERIES || apiType.equals("series", ignoreCase = true)) {
+            seasonCount?.takeIf { it > 0 }
+                ?.let { context.resources.getQuantityString(R.plurals.ambient_season_count, it, it) }
+        } else {
+            formatHeroRuntime(runtime)
+        }
 }

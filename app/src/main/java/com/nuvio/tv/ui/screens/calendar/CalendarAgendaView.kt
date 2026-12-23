@@ -56,6 +56,7 @@ internal fun CalendarAgendaView(
     state: CalendarUiState,
     autoFocus: Boolean,
     onAutoFocused: () -> Unit,
+    onInfoFocused: (NextUpInfo) -> Unit,
     onEpisodeClick: (NextUpInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -113,7 +114,8 @@ internal fun CalendarAgendaView(
                     firstItemFocusRequester = focusRequester.takeIf { index == state.focusDayIndex },
                     restoreKey = restoreKey.takeIf { restorePending },
                     restoreRequester = restoreRequester,
-                    onItemFocused = { key, requester ->
+                    onItemFocused = { info, key, requester ->
+                        onInfoFocused(info)
                         focusedKey = key
                         focusMemory.target = requester
                     },
@@ -151,7 +153,7 @@ private fun AgendaDayRow(
     firstItemFocusRequester: FocusRequester?,
     restoreKey: String?,
     restoreRequester: FocusRequester,
-    onItemFocused: (String, FocusRequester) -> Unit,
+    onItemFocused: (NextUpInfo, String, FocusRequester) -> Unit,
     onEpisodeClick: (NextUpInfo) -> Unit
 ) {
     val rowState = rememberLazyListState(
@@ -204,7 +206,7 @@ private fun AgendaDayRow(
                             focused = state.isFocused
                             if (state.isFocused) {
                                 rowMemory.target = ownRequester
-                                onItemFocused(key, ownRequester)
+                                onItemFocused(item.info, key, ownRequester)
                             }
                         }
                 )

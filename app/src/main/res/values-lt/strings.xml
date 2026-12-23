@@ -115,9 +115,9 @@
     <!-- MetaDetailsScreen -->
     <string name="detail_btn_play">Leisti</string>
     <string name="detail_btn_resume">Tęsti</string>
-    <string name="detail_btn_play_episode">Leisti S%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">Tęsti S%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">Kitas S%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">Leisti S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Tęsti S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Kitas S%1$d · E%2$d</string>
     <string name="detail_tab_cast">Kūrėjai ir aktoriai</string>
     <string name="cast_role_creator">Kūrėjas</string>
     <string name="cast_role_director">Režisierius</string>
@@ -1086,7 +1086,7 @@
     <string name="detail_more_like_this_powered_by_simkl">Duomenis teikia „Simkl“</string>
     <string name="detail_comments_title">Komentarai</string>
     <string name="detail_comments_subtitle">„Trakt“ apžvalgos</string>
-    <string name="detail_comments_subtitle_episode">„Trakt“ apžvalgos: S%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">„Trakt“ apžvalgos: S%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Serialas</string>
     <string name="detail_comments_mode_episode">Serija</string>
     <string name="detail_comments_mode_episode_change">Keisti seriją (%1$s)</string>
@@ -2149,7 +2149,7 @@
     <string name="p2p_download_title">Atsisiunčiamas P2P variklis</string>
     <string name="p2p_download_subtitle">P2P srautams reikalingas vienkartinis atsisiuntimas.</string>
     <string name="stream_filter_all">Visi</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
     <string name="player_loading_preparing">Ruošiamas srautas…</string>
     <string name="player_loading_detecting_format">Nustatomas srauto formatas…</string>
     <string name="external_player_loading_skip_segments">Įkeliami pradžios ir pabaigos segmentai…</string>
@@ -2181,7 +2181,7 @@
     <string name="subtitle_timing_captured_at">Užfiksuota ties %1$s</string>
     <string name="subtitle_timing_capturing">Fiksuojama…</string>
     <string name="player_live_watched">TIESIOGIAI  %1$s</string>
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_switch_to_mpv">Perjungti į MPV grotuvą</string>
     <string name="player_report_issue">Pranešti apie problemą</string>
     <string name="player_report_issue_sending">Siunčiamas atkūrimo pranešimas...</string>

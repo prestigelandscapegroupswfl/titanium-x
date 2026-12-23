@@ -57,75 +57,12 @@ internal fun LayoutDetailPageSection(
         onClick = { showRatingsDialog = true }
     )
 
-    SettingsSectionLabel(text = stringResource(R.string.layout_detail_group_trailers))
-    if (AppFeaturePolicy.inAppTrailerPlaybackEnabled) {
-        SettingsToggleRow(
-            title = stringResource(R.string.audio_autoplay_trailers),
-            subtitle = stringResource(
-                if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) R.string.audio_autoplay_trailers_sub
-                else R.string.audio_autoplay_trailers_sub_direct_only
-            ),
-            checked = uiState.detailPageTrailerAutoplayEnabled,
-            onToggle = {
-                onEvent(LayoutSettingsEvent.SetDetailPageTrailerAutoplayEnabled(!uiState.detailPageTrailerAutoplayEnabled))
-            }
-        )
-        if (uiState.detailPageTrailerAutoplayEnabled) {
-            SettingsToggleRow(
-                title = stringResource(R.string.layout_trailer_play_in_background),
-                subtitle = stringResource(R.string.layout_trailer_play_in_background_sub),
-                checked = uiState.detailPageTrailerPlayInBackground,
-                onToggle = {
-                    onEvent(LayoutSettingsEvent.SetDetailPageTrailerPlayInBackground(!uiState.detailPageTrailerPlayInBackground))
-                }
-            )
-            if (uiState.detailPageTrailerPlayInBackground) {
-                SettingsToggleRow(
-                    title = stringResource(R.string.layout_trailer_pause_on_scroll),
-                    subtitle = stringResource(R.string.layout_trailer_pause_on_scroll_sub),
-                    checked = uiState.detailPageTrailerPauseOnScroll,
-                    onToggle = {
-                        onEvent(LayoutSettingsEvent.SetDetailPageTrailerPauseOnScroll(!uiState.detailPageTrailerPauseOnScroll))
-                    }
-                )
-            }
-            SliderSettingsItem(
-                title = stringResource(R.string.audio_trailer_delay),
-                value = uiState.detailPageTrailerAutoplayDelaySeconds,
-                valueText = "${uiState.detailPageTrailerAutoplayDelaySeconds}s",
-                minValue = 3,
-                maxValue = 15,
-                step = 1,
-                onValueChange = { seconds ->
-                    onEvent(LayoutSettingsEvent.SetDetailPageTrailerAutoplayDelaySeconds(seconds))
-                }
-            )
-        }
-        if (AppFeaturePolicy.youTubeTrailerPlaybackEnabled) {
-            SettingsToggleRow(
-                title = stringResource(R.string.layout_trailer_4k),
-                subtitle = stringResource(R.string.layout_trailer_4k_sub),
-                checked = uiState.trailer4kEnabled,
-                onToggle = { onEvent(LayoutSettingsEvent.SetTrailer4kEnabled(!uiState.trailer4kEnabled)) }
-            )
-            SettingsToggleRow(
-                title = stringResource(R.string.layout_trailer_subtitles),
-                subtitle = stringResource(R.string.layout_trailer_subtitles_sub),
-                checked = uiState.trailerSubtitlesEnabled,
-                onToggle = { onEvent(LayoutSettingsEvent.SetTrailerSubtitlesEnabled(!uiState.trailerSubtitlesEnabled)) }
-            )
-        }
-    }
-    SettingsToggleRow(
-        title = stringResource(R.string.layout_trailer_button),
-        subtitle = stringResource(R.string.layout_trailer_button_sub),
-        checked = uiState.detailPageTrailerButtonEnabled,
-        onToggle = {
-            onEvent(LayoutSettingsEvent.SetDetailPageTrailerButtonEnabled(!uiState.detailPageTrailerButtonEnabled))
-        }
-    )
-
     SettingsSectionLabel(text = stringResource(R.string.layout_detail_group_metadata))
+    SettingsActionRow(
+        title = stringResource(R.string.layout_detail_description),
+        subtitle = stringResource(R.string.layout_description_value, uiState.detailDescriptionLength.label()),
+        onClick = { onEvent(LayoutSettingsEvent.SetDetailDescriptionLength(uiState.detailDescriptionLength.next())) }
+    )
     SettingsToggleRow(
         title = stringResource(R.string.layout_prefer_external_meta),
         subtitle = stringResource(R.string.layout_prefer_external_meta_sub),

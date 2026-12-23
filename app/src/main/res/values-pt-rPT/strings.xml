@@ -177,7 +177,7 @@
     <string name="hero_director">Realização: %1$s</string>
     <string name="hero_writer">Argumento: %1$s</string>
     <string name="hero_play">Reproduzir</string>
-    <string name="hero_play_episode">Reproduzir T%1$d E%2$d</string>
+    <string name="hero_play_episode">Reproduzir T%1$d · E%2$d</string>
     <string name="hero_add_to_library">Adicionar à biblioteca</string>
     <string name="hero_remove_from_library">Remover da biblioteca</string>
     <string name="hero_mark_watched">Marcar como visto</string>
@@ -223,9 +223,9 @@
     <string name="playback_unavailable_message">A reprodução não está disponível para este título com a tua configuração atual.</string>
     <string name="detail_btn_play">Reproduzir</string>
     <string name="detail_btn_resume">Retomar</string>
-    <string name="detail_btn_play_episode">Reproduzir T%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">Retomar T%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">Seguinte T%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">Reproduzir T%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Retomar T%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Seguinte T%1$d · E%2$d</string>
     <string name="detail_tab_cast">Criação e elenco</string>
     <string name="cast_role_creator">Criação</string>
     <string name="cast_role_director">Realização</string>
@@ -238,7 +238,7 @@
     <string name="detail_more_like_this_powered_by_simkl">Com tecnologia Simkl</string>
     <string name="detail_comments_title">Comentários</string>
     <string name="detail_comments_subtitle">Críticas do Trakt</string>
-    <string name="detail_comments_subtitle_episode">Críticas do Trakt para T%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">Críticas do Trakt para T%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Série</string>
     <string name="detail_comments_mode_episode">Episódio</string>
     <string name="detail_comments_mode_episode_change">Mudar episódio (%1$s)</string>
@@ -1907,7 +1907,7 @@
     <string name="stream_player_internal">Interno</string>
     <string name="stream_player_external">Externo</string>
     <string name="stream_filter_all">Todos</string>
-    <string name="stream_episode_label">S%1$d E%2$d</string>
+    <string name="stream_episode_label">S%1$d · E%2$d</string>
 
     <string name="player_no_external_player">Nenhum leitor externo encontrado</string>
     <string name="player_loading_preparing">A preparar transmissão…</string>
@@ -1953,7 +1953,7 @@
     <string name="player_ends_at">Termina às %1$s</string>
     <string name="player_live_watched">EM DIRETO  %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">S%1$d E%2$d</string>
+    <string name="season_episode_format">S%1$d · E%2$d</string>
     <string name="player_subtitle_delay">Atraso das legendas</string>
     <string name="player_error_title">Erro de reprodução</string>
     <string name="player_go_back">Voltar atrás</string>

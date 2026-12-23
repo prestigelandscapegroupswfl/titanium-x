@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.collection
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +50,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -118,8 +122,14 @@ fun FolderDetailScreen(
     val folder = uiState.folder
 
     if (uiState.isLoading) {
+        // Usually over in a blink: the spinner waits, so it does not flash before the page.
+        var showSpinner by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(600)
+            showSpinner = true
+        }
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
+            if (showSpinner) LoadingIndicator()
         }
         return
     }
@@ -150,7 +160,15 @@ fun FolderDetailScreen(
         }
     }
 
+    // Long-pressing a poster in a Modern row remembers that row, so the options dialog can offer its style.
+    var posterOptionsRowKey by remember { mutableStateOf<String?>(null) }
+    var rowStyleDialogKey by remember { mutableStateOf<String?>(null) }
+    val onCatalogRowLongPress: (String) -> Unit = remember { { rowKey -> posterOptionsRowKey = rowKey } }
+
     if (uiState.viewMode == FolderViewMode.FOLLOW_LAYOUT) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.nuvio.tv.ui.screens.home.LocalRowSizeKeyPrefix provides viewModel.rowStyleKeyPrefix
+        ) {
         FollowLayoutContent(
             uiState = uiState,
             focusState = followLayoutFocusState,
@@ -182,13 +200,18 @@ fun FolderDetailScreen(
             trailerPreviewAudioUrls = trailerPreviewAudioUrls,
             onRequestTrailerPreview = viewModel::requestTrailerPreview,
             onFocusedRowKeyChanged = viewModel::onFocusedRowChanged,
-            scrollToTopTrigger = scrollToTopTrigger
+            onCatalogRowLongPress = onCatalogRowLongPress,
+            scrollToTopTrigger = scrollToTopTrigger,
+            onSelectView = viewModel::setViewStyle
         )
+        }
     } else {
+        val collectionColor = rememberCollectionColor(folder)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = NuvioTheme.spacing.xl)
+                .legacyCollectionBackground(collectionColor)
+                .padding(top = if (uiState.viewMode == FolderViewMode.TABBED_GRID) 0.dp else NuvioTheme.spacing.xl)
         ) {
             when (uiState.viewMode) {
                 FolderViewMode.TABBED_GRID -> TabbedGridContent(
@@ -209,7 +232,8 @@ fun FolderDetailScreen(
                     },
                     onItemLongPress = { item, addonBaseUrl ->
                         viewModel.posterOptions.show(item, addonBaseUrl)
-                    }
+                    },
+                    onSelectView = viewModel::setViewStyle
                 )
                 FolderViewMode.ROWS -> {
                     FolderHeader(folder = folder)
@@ -234,13 +258,47 @@ fun FolderDetailScreen(
     }
 
     val posterOptionsState by viewModel.posterOptions.state.collectAsStateWithLifecycle()
+    if (posterOptionsState.target == null && posterOptionsRowKey != null) {
+        LaunchedEffect(Unit) { posterOptionsRowKey = null }
+    }
+    val styleableRowKey = posterOptionsRowKey.takeIf {
+        uiState.viewMode == FolderViewMode.FOLLOW_LAYOUT && uiState.homeLayout == HomeLayout.MODERN
+    }
     com.nuvio.tv.ui.components.posteroptions.PosterOptionsHost(
         state = posterOptionsState,
         controller = viewModel.posterOptions,
         onNavigateToDetail = { id, type, addonBaseUrl ->
             onNavigateToDetail(id, type, addonBaseUrl)
-        }
+        },
+        onOpenRowStyle = styleableRowKey?.let { rowKey -> { rowStyleDialogKey = rowKey } }
     )
+
+    val styleRowKey = rowStyleDialogKey
+    val rowSizeScope = rememberCoroutineScope()
+    if (styleRowKey != null) {
+        val sizeKey = viewModel.rowStyleKeyPrefix + styleRowKey
+        com.nuvio.tv.ui.screens.home.RowStylePicker(
+            current = uiState.rowStyles[styleRowKey],
+            sizeKey = sizeKey,
+            onSelect = { style, size ->
+                val oldStyle = uiState.rowStyles[styleRowKey]
+                viewModel.setRowStyle(styleRowKey, style)
+                rowSizeScope.launch {
+                    val rowSizes = com.nuvio.tv.core.layout.RowSizes
+                    // The style being left keeps its size for the next time it is picked.
+                    if (oldStyle != null && oldStyle != style) {
+                        rowSizes.saveForStyle(sizeKey, oldStyle.name, rowSizes.of(sizeKey))
+                    }
+                    if (size != null) {
+                        rowSizes.save(sizeKey, size)
+                        if (style != null) rowSizes.saveForStyle(sizeKey, style.name, size)
+                    }
+                }
+                rowStyleDialogKey = null
+            },
+            onDismiss = { rowStyleDialogKey = null }
+        )
+    }
 }
 
 @Composable
@@ -298,110 +356,93 @@ private fun TabbedGridContent(
     onSaveFocusState: (Int, Int, String?) -> Unit,
     onLoadMore: () -> Unit = {},
     isItemWatched: (MetaPreview) -> Boolean = { false },
-    onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> }
+    onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
+    onSelectView: (CollectionViewStyle?) -> Unit = {}
 ) {
     val tabFocusRequesters = remember(uiState.tabs.size) { uiState.tabs.indices.map { FocusRequester() } }
     var gridHasFocus by remember { mutableStateOf(false) }
+    val viewContext = androidx.compose.ui.platform.LocalContext.current
+    // Showcase renders through the home layout; when it lands here (Grid home layout) it is a grid.
+    val viewStyle = uiState.viewStyle.takeIf { it != CollectionViewStyle.SHOWCASE } ?: CollectionViewStyle.GRID
+    var sortByDate by remember { mutableStateOf(CollectionViewPrefs.sortByDate(viewContext)) }
+    val tabHeaderRequester = remember { FocusRequester() }
+    var enteredFocusDone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var focusedMeta by remember(uiState.selectedTabIndex) { mutableStateOf<MetaPreview?>(null) }
+    // The accent follows the title in focus, as on the home screen.
+    com.nuvio.tv.ui.theme.PosterAccentEffect(
+        imageUrl = focusedMeta?.let { it.poster ?: it.background },
+        settleMillis = 0L,
+        logoUrl = focusedMeta?.let { com.nuvio.tv.core.artwork.ArtworkChoices.forId(it.id)?.logo ?: it.logo }
+    )
     var gridScrollToTopTrigger by remember { mutableIntStateOf(0) }
 
     // Grid Back: focus on grid -> move focus to active tab (grid stays scrolled).
     BackHandler(enabled = gridHasFocus && uiState.tabs.size > 1) {
-        tabFocusRequesters.getOrNull(uiState.selectedTabIndex)?.let { runCatching { it.requestFocus() } }
+        runCatching { tabHeaderRequester.requestFocus() }
     }
 
-    Row(
+    // Nuvio Legacy's header: kicker, logo and count line on the left with the catalog pager under
+    // them; the view rail on the right, level with the count line.
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = NuvioTheme.spacing.xxxl, end = NuvioTheme.spacing.xxxl, top = NuvioTheme.spacing.sm, bottom = NuvioTheme.spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
+            .padding(start = LegacyCollectionStart, end = LegacyCollectionEnd, top = 20.dp, bottom = 12.dp)
     ) {
-        if (!folder.coverImageUrl.isNullOrBlank()) {
-            val iconWidth: androidx.compose.ui.unit.Dp
-            val iconHeight: androidx.compose.ui.unit.Dp
-            when (folder.tileShape) {
-                com.nuvio.tv.domain.model.PosterShape.POSTER -> { iconWidth = NuvioTheme.spacing.xxl; iconHeight = NuvioTheme.spacing.xxxl }
-                com.nuvio.tv.domain.model.PosterShape.LANDSCAPE -> { iconWidth = 64.dp; iconHeight = 36.dp }
-                com.nuvio.tv.domain.model.PosterShape.SQUARE -> { iconWidth = NuvioTheme.spacing.xxxl; iconHeight = NuvioTheme.spacing.xxxl }
+        Column {
+            LegacyCollectionTitle(folder = folder) {
+                uiState.tabs.getOrNull(uiState.selectedTabIndex)?.catalogRow?.items?.let { captionItems ->
+                    CollectionCaption(style = viewStyle, items = captionItems, isItemWatched = isItemWatched)
+                } ?: Spacer(Modifier.height(15.dp))
             }
-            AsyncImage(
-                model = folder.coverImageUrl,
-                contentDescription = null,
-                modifier = Modifier
-                    .width(iconWidth)
-                    .height(iconHeight)
-                    .clip(RoundedCornerShape(NuvioTheme.radii.sm)),
-                contentScale = ContentScale.FillBounds
-            )
-        } else if (!folder.coverEmoji.isNullOrBlank()) {
-            Text(
-                text = folder.coverEmoji,
-                style = MaterialTheme.typography.headlineLarge
-            )
+            if (uiState.tabs.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                LegacyCatalogPager(
+                    tabs = uiState.tabs,
+                    selectedIndex = uiState.selectedTabIndex,
+                    onClickTab = { index ->
+                        onSelectTab(index)
+                        gridScrollToTopTrigger++
+                    },
+                    focusRequester = tabHeaderRequester
+                )
+            }
         }
-        Text(
-            text = folder.title,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                textDirection = folder.title.contentTextDirection()
-            ),
-            color = NuvioTheme.colors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 300.dp)
+        CollectionViewSelector(
+            current = uiState.viewStyle,
+            isDefault = uiState.viewStyleIsDefault,
+            onSelect = onSelectView,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 40.dp)
         )
-
-        if (uiState.tabs.size > 1) {
-            TabRow(
-                selectedTabIndex = uiState.selectedTabIndex,
-                modifier = Modifier
-                    .focusRestorer {
-                        tabFocusRequesters.getOrNull(uiState.selectedTabIndex) ?: FocusRequester.Default
-                    }
-            ) {
-                uiState.tabs.forEachIndexed { index, tab ->
-                    Tab(
-                        selected = index == uiState.selectedTabIndex,
-                        onFocus = { onSelectTab(index) },
-                        onClick = {
-                            onSelectTab(index)
-                            gridScrollToTopTrigger++
-                        },
-                        modifier = if (index < tabFocusRequesters.size) {
-                            Modifier.focusRequester(tabFocusRequesters[index])
-                        } else Modifier
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg, vertical = NuvioTheme.spacing.sm),
-                            horizontalAlignment = Alignment.Start
-                        ) {
-                            Text(
-                                text = if (tab.isAllTab) stringResource(R.string.collections_tab_all) else tab.label,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            if (uiState.catalogTypeSuffixEnabled && tab.typeLabel.isNotBlank()) {
-                                val localizedType = when {
-                                    tab.isAllTab -> stringResource(R.string.collections_tab_combined)
-                                    tab.rawType.lowercase() == "movie" -> stringResource(R.string.type_movie)
-                                    tab.rawType.lowercase() == "series" -> stringResource(R.string.type_series)
-                                    else -> tab.typeLabel
-                                }
-                                Text(
-                                    text = localizedType,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = NuvioTheme.colors.TextTertiary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     val currentTab = uiState.tabs.getOrNull(uiState.selectedTabIndex)
     if (currentTab == null) return
 
     when {
+        // The other views are laid out differently, so empty grid cards would jump when they fill.
+        currentTab.isLoading && viewStyle == CollectionViewStyle.GRID -> {
+            com.nuvio.tv.ui.components.PosterGridPlaceholder(
+                posterCardStyle = PosterCardStyle(
+                    width = LegacyPosterWidth,
+                    height = LegacyPosterHeight,
+                    cornerRadius = uiState.posterCardCornerRadiusDp.dp
+                ),
+                contentPadding = PaddingValues(
+                    start = LegacyCollectionStart,
+                    end = 40.dp,
+                    top = 6.dp,
+                    bottom = NuvioTheme.spacing.xxxl
+                ),
+                horizontalSpacing = LegacyGridHGap,
+                verticalSpacing = LegacyGridVGap,
+                showLabel = false,
+                // The real grid shares the width with the info panel on its right.
+                modifier = Modifier.padding(end = LegacyInfoPanelWidth),
+                fixedColumns = if (LocalLandscapePosterMode.current) 3 else 5
+            )
+        }
         currentTab.isLoading -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator()
@@ -416,10 +457,18 @@ private fun TabbedGridContent(
             }
         }
         currentTab.catalogRow != null -> {
-            val items = currentTab.catalogRow.items
+            val sourceItems = currentTab.catalogRow.items
+            val items = remember(sourceItems, sortByDate, viewStyle) {
+                when {
+                    viewStyle.isChronological -> sourceItems.sortedByReleaseAsc()
+                    viewStyle == CollectionViewStyle.RANKING -> sourceItems
+                    sortByDate -> sourceItems.sortedByReleaseDesc()
+                    else -> sourceItems
+                }
+            }
             val posterCardStyle = PosterCardStyle(
-                width = uiState.posterCardWidthDp.dp,
-                height = (uiState.posterCardWidthDp * 1.5f).dp,
+                width = LegacyPosterWidth,
+                height = LegacyPosterHeight,
                 cornerRadius = uiState.posterCardCornerRadiusDp.dp
             )
             val itemFocusRequesters = remember(uiState.selectedTabIndex) { mutableMapOf<String, FocusRequester>() }
@@ -511,10 +560,86 @@ private fun TabbedGridContent(
                     }
             }
 
+            val openItem: (MetaPreview) -> Unit = { item ->
+                HeroBackdropState.update(item.backdropUrl)
+                onNavigateToDetail(item.id, item.apiType, currentTab.catalogRow.addonBaseUrl)
+            }
+            val loadMoreIfPossible: () -> Unit = {
+                if (catalogRow.hasMore && !catalogRow.isLoading) onLoadMore()
+            }
             val globalLandscape = LocalLandscapePosterMode.current
-            LazyVerticalGrid(
+            // As in Nuvio Legacy, opening a collection lands on its first title, whatever the view.
+            val viewsRequester = remember { FocusRequester() }
+            var viewsHaveFocus by remember { mutableStateOf(false) }
+            LaunchedEffect(items.isNotEmpty(), viewStyle) {
+                if (enteredFocusDone || items.isEmpty() || tabFocusState.hasSavedFocus) return@LaunchedEffect
+                repeat(30) {
+                    if (viewsHaveFocus) { enteredFocusDone = true; return@LaunchedEffect }
+                    runCatching { viewsRequester.requestFocus() }
+                    withFrameNanos { }
+                }
+            }
+            Row(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(viewsRequester)
+                    .onFocusChanged { viewsHaveFocus = it.hasFocus }
+                    .focusGroup()
+            ) {
+            when (viewStyle) {
+            CollectionViewStyle.MURAL -> CollectionMuralGrid(
+                items = items,
+                onOpen = openItem,
+                onFocused = { focusedMeta = it },
+                onLongPress = { onItemLongPress(it, currentTab.catalogRow.addonBaseUrl) },
+                onLoadMore = loadMoreIfPossible
+            )
+            CollectionViewStyle.RANKING -> CollectionRankingGrid(
+                items = items,
+                posterCardStyle = posterCardStyle,
+                isItemWatched = isItemWatched,
+                onOpen = openItem,
+                onFocused = { focusedMeta = it },
+                onLongPress = { onItemLongPress(it, currentTab.catalogRow.addonBaseUrl) },
+                onLoadMore = loadMoreIfPossible
+            )
+            CollectionViewStyle.TIMELINE -> CollectionTimeline(
+                items = items,
+                isItemWatched = isItemWatched,
+                onOpen = openItem,
+                onFocused = { focusedMeta = it },
+                onLongPress = { onItemLongPress(it, currentTab.catalogRow.addonBaseUrl) },
+                onLoadMore = loadMoreIfPossible
+            )
+            CollectionViewStyle.COVERFLOW -> CollectionCoverFlow(
+                items = items,
+                onOpen = openItem,
+                onFocused = { focusedMeta = it },
+                onLongPress = { onItemLongPress(it, currentTab.catalogRow.addonBaseUrl) },
+                onLoadMore = loadMoreIfPossible
+            )
+            CollectionViewStyle.SAGA -> CollectionSagaGrid(
+                items = items,
+                isItemWatched = isItemWatched,
+                onOpen = openItem,
+                onFocused = { focusedMeta = it },
+                onLongPress = { onItemLongPress(it, currentTab.catalogRow.addonBaseUrl) },
+                onLoadMore = loadMoreIfPossible
+            )
+            CollectionViewStyle.DECADES -> CollectionDecadeGrid(
+                items = items,
+                posterCardStyle = posterCardStyle,
+                isItemWatched = isItemWatched,
+                onOpen = openItem,
+                onFocused = { focusedMeta = it },
+                onLongPress = { onItemLongPress(it, currentTab.catalogRow.addonBaseUrl) },
+                onLoadMore = loadMoreIfPossible
+            )
+            CollectionViewStyle.GRID, CollectionViewStyle.SHOWCASE -> LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Adaptive(minSize = if (globalLandscape) posterCardStyle.height else posterCardStyle.width),
+                columns = GridCells.Fixed(if (globalLandscape) 3 else 5),
                 modifier = Modifier
                     .fillMaxSize()
                     .onFocusChanged { gridHasFocus = it.hasFocus }
@@ -523,13 +648,13 @@ private fun TabbedGridContent(
                     }
                     .dpadRepeatThrottle(),
                 contentPadding = PaddingValues(
-                    start = NuvioTheme.spacing.xxxl,
-                    end = NuvioTheme.spacing.xxxl,
-                    top = NuvioTheme.spacing.lg,
+                    start = LegacyCollectionStart,
+                    end = 40.dp,
+                    top = 6.dp,
                     bottom = NuvioTheme.spacing.xxxl
                 ),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+                horizontalArrangement = Arrangement.spacedBy(LegacyGridHGap),
+                verticalArrangement = Arrangement.spacedBy(LegacyGridVGap)
             ) {
                 itemsIndexed(
                     items = items,
@@ -542,8 +667,12 @@ private fun TabbedGridContent(
                         posterCardStyle = posterCardStyle,
                         focusRequester = focusReq,
                         isWatched = isItemWatched(item),
-                        showReleaseInfo = true,
-                        onFocused = { lastFocusedItemKey = itemKey },
+                        // The artwork carries its own title (Better Posters): nothing under it.
+                        showLabel = false,
+                        onFocused = {
+                            lastFocusedItemKey = itemKey
+                            focusedMeta = item
+                        },
                         onClick = {
                             HeroBackdropState.update(item.backdropUrl)
                             onNavigateToDetail(
@@ -613,6 +742,10 @@ private fun TabbedGridContent(
                         }
                     }
                 }
+            }
+            }
+            }
+            if (viewStyle != CollectionViewStyle.COVERFLOW) CollectionInfoPanel(meta = focusedMeta)
             }
         }
     }
@@ -943,7 +1076,9 @@ private fun FollowLayoutContent(
     trailerPreviewAudioUrls: Map<String, String> = emptyMap(),
     onRequestTrailerPreview: (String, String, String?, String) -> Unit = { _, _, _, _ -> },
     onFocusedRowKeyChanged: (String?) -> Unit = {},
-    scrollToTopTrigger: Int = 0
+    onCatalogRowLongPress: (String) -> Unit = {},
+    scrollToTopTrigger: Int = 0,
+    onSelectView: (CollectionViewStyle?) -> Unit = {}
 ) {
     val homeState = uiState.followLayoutHomeState
 
@@ -1033,33 +1168,68 @@ private fun FollowLayoutContent(
                     isItemWatched = isItemWatched,
                     onLoadMore = onLoadMoreForSelectedTab,
                     onSaveFocusState = onSaveTabFocusState,
-                    onItemLongPress = onCatalogItemLongPress
+                    onItemLongPress = onCatalogItemLongPress,
+                    onSelectView = onSelectView
                 )
             }
         }
-        HomeLayout.MODERN -> ModernHomeContent(
-            uiState = homeState,
-            modernPresentation = homeState.modernHomePresentation,
-            focusState = focusState,
-            enrichingItemId = enrichingItemId,
-            enrichedPreviews = enrichedPreviews,
-            failedEnrichmentIds = failedEnrichmentIds,
-            trailerPreviewUrls = trailerPreviewUrls,
-            trailerPreviewAudioUrls = trailerPreviewAudioUrls,
-            onNavigateToDetail = onNavigateToDetail,
-            onContinueWatchingClick = noOpCwClick,
-            onRequestTrailerPreview = onRequestTrailerPreview,
-            onLoadMoreCatalog = onLoadMoreCatalog,
-            onRemoveContinueWatching = noOpRemoveCw,
-            isCatalogItemWatched = isItemWatched,
-            onCatalogItemLongPress = onCatalogItemLongPress,
-            onNavigateToFolderDetail = noOpFolderDetail,
-            onItemFocus = onItemFocus,
-            onPreloadAdjacentItem = onPreloadAdjacentItem,
-            onSaveFocusState = onSaveFocusState,
-            onFocusedRowKeyChanged = onFocusedRowKeyChanged,
-            scrollToTopTrigger = scrollToTopTrigger,
-            blockLeftOnFirstExpandedItem = true
-        )
+        HomeLayout.MODERN -> {
+            // The modern rows swallow Up on their first row, so the selector would be out of
+            // reach: Up there hands focus to it instead.
+            val selectorRequester = remember { FocusRequester() }
+            val contentRequester = com.nuvio.tv.LocalContentFocusRequester.current
+            var selectorFocused by remember { mutableStateOf(false) }
+            Box(modifier = Modifier.fillMaxSize()) {
+            ModernHomeContent(
+                uiState = homeState,
+                modernPresentation = homeState.modernHomePresentation,
+                focusState = focusState,
+                enrichingItemId = enrichingItemId,
+                enrichedPreviews = enrichedPreviews,
+                failedEnrichmentIds = failedEnrichmentIds,
+                trailerPreviewUrls = trailerPreviewUrls,
+                trailerPreviewAudioUrls = trailerPreviewAudioUrls,
+                onNavigateToDetail = onNavigateToDetail,
+                onContinueWatchingClick = noOpCwClick,
+                onRequestTrailerPreview = onRequestTrailerPreview,
+                onLoadMoreCatalog = onLoadMoreCatalog,
+                onRemoveContinueWatching = noOpRemoveCw,
+                isCatalogItemWatched = isItemWatched,
+                onCatalogItemLongPress = onCatalogItemLongPress,
+                onCatalogRowLongPress = onCatalogRowLongPress,
+                onNavigateToFolderDetail = noOpFolderDetail,
+                onItemFocus = onItemFocus,
+                onPreloadAdjacentItem = onPreloadAdjacentItem,
+                onSaveFocusState = onSaveFocusState,
+                onFocusedRowKeyChanged = onFocusedRowKeyChanged,
+                scrollToTopTrigger = scrollToTopTrigger,
+                blockLeftOnFirstExpandedItem = true,
+                onUpFromFirstRow = {
+                    !selectorFocused && runCatching { selectorRequester.requestFocus() }.isSuccess
+                }
+            )
+            // Top right, above the view selector: the focused title's logo and text fill the left
+            // side up to the top of the screen.
+            uiState.folder?.let { showcaseFolder ->
+                ShowcaseCollectionTitle(folder = showcaseFolder, modifier = Modifier.align(Alignment.TopEnd))
+            }
+            // Showcase is a collection view too: Up from the hero area reaches the selector.
+            CollectionViewSelector(
+                current = uiState.viewStyle,
+                isDefault = uiState.viewStyleIsDefault,
+                onSelect = onSelectView,
+                focusRequester = selectorRequester,
+                // To the rows' own entry, which returns to the card that was left, as the sidebar
+                // and the home's island do. The focus search got stuck on the pill the second time.
+                onMoveToContent = {
+                    runCatching { contentRequester.requestFocus() }.getOrDefault(false)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 44.dp, end = LegacyCollectionEnd)
+                    .onFocusChanged { selectorFocused = it.hasFocus }
+            )
+        }
+        }
     }
 }

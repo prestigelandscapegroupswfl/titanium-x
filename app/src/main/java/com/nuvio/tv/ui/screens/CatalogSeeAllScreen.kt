@@ -57,6 +57,7 @@ import com.nuvio.tv.ui.components.LocalCardDepthStyle
 import com.nuvio.tv.ui.components.nuvioCardDepth
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.PosterCardStyle
+import com.nuvio.tv.ui.components.PosterGridPlaceholder
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.screens.home.HomeEvent
 import com.nuvio.tv.ui.screens.home.HomeViewModel
@@ -355,12 +356,18 @@ fun CatalogSeeAllScreen(
                 }
             }
         } else if (isCatalogLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                LoadingIndicator()
-            }
+            PosterGridPlaceholder(
+                posterCardStyle = posterCardStyle,
+                contentPadding = PaddingValues(
+                    start = NuvioTheme.spacing.xxxl,
+                    end = NuvioTheme.spacing.xl,
+                    top = NuvioTheme.spacing.md,
+                    bottom = NuvioTheme.spacing.xxl
+                ),
+                horizontalSpacing = NuvioTheme.spacing.md,
+                verticalSpacing = NuvioTheme.spacing.lg,
+                showLabel = uiState.posterLabelsEnabled
+            )
         } else {
             EmptyScreenState(
                 title = stringResource(R.string.catalog_see_all_empty_title),

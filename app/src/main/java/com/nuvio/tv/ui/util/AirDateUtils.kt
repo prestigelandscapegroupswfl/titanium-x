@@ -107,3 +107,36 @@ internal fun computeAirDateBadgeTextShort(
         else -> airDateLabel?.let { context.getString(R.string.cw_airs_date_short, it) }
     }
 }
+
+/**
+ * The day of a coming episode: "Bugün", "Yarın", "24 Aralık Perşembe" within the week, then "12 Ocak". Null
+ * when it is already out or the date is unknown.
+ */
+internal fun upcomingEpisodeDayText(context: Context, releasedIso: String?): String? {
+    if (isEpisodeReleaseAired(releasedIso) != false) return null
+    val releaseDate = parseEpisodeReleaseDate(releasedIso) ?: return null
+    if (releaseDate.isBefore(LocalDate.now(ZoneId.systemDefault()))) return null
+    return releaseDayText(context, releaseDate)
+}
+
+/** The same for a film, which keeps its date once it is out: "12 Ocak 2024". */
+internal fun releaseDayText(context: Context, date: String?): String? =
+    parseEpisodeReleaseDate(date)?.let { releaseDayText(context, it) }
+
+private fun releaseDayText(context: Context, date: LocalDate): String {
+    val daysUntil = ChronoUnit.DAYS.between(LocalDate.now(ZoneId.systemDefault()), date)
+    val locale = context.resources.configuration.locales[0]
+    return when {
+        daysUntil == 0L -> context.getString(R.string.detail_next_episode_today)
+        daysUntil == 1L -> context.getString(R.string.detail_next_episode_tomorrow)
+        else -> {
+            // The year is left out only when the month alone can mean nothing else.
+            val skeleton = when (daysUntil) {
+                in 2..6 -> "EEEEdMMMM"
+                in 7 until 300 -> "dMMMM"
+                else -> "dMMMMy"
+            }
+            DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(date)
+        }
+    }
+}

@@ -51,6 +51,15 @@ data class LayoutSettingsUiState(
     val modernSidebarEnabled: Boolean = false,
     val modernSidebarBlurEnabled: Boolean = false,
     val modernLandscapePostersEnabled: Boolean = false,
+    val dynamicPosterAccentEnabled: Boolean = true,
+    val accentLogoFirst: Boolean = true,
+    val lightModeEnabled: Boolean = false,
+    val playerExitToHome: Boolean = true,
+    val homeDescriptionLength: com.nuvio.tv.core.layout.DescriptionLength = com.nuvio.tv.core.layout.DescriptionLength.SHORT,
+    val detailDescriptionLength: com.nuvio.tv.core.layout.DescriptionLength = com.nuvio.tv.core.layout.DescriptionLength.SHORT,
+    val pageTransitionsEnabled: Boolean = true,
+    val showClockEnabled: Boolean = true,
+    val customRowOrientationCount: Int = 0,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
     val heroSectionEnabled: Boolean = true,
     val discoverLocation: DiscoverLocation = DiscoverLocation.IN_SEARCH,
@@ -102,7 +111,7 @@ data class LayoutSettingsUiState(
     val customPosterEnabledScreens: Set<com.nuvio.tv.core.poster.CustomPosterScreen> =
         com.nuvio.tv.core.poster.CustomPosterScreen.ALL,
     val alwaysShowLandscapeClearlogo: Boolean = false,
-    val heroDescriptionAutoScrollEnabled: Boolean = false,
+    val heroDescriptionAutoScrollEnabled: Boolean = true,
 )
 
 data class CatalogInfo(
@@ -118,6 +127,15 @@ sealed class LayoutSettingsEvent {
     data class SetModernSidebarEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetModernSidebarBlurEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetModernLandscapePostersEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetDynamicPosterAccentEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetAccentLogoFirst(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetLightModeEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetPlayerExitToHome(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetHomeDescriptionLength(val length: com.nuvio.tv.core.layout.DescriptionLength) : LayoutSettingsEvent()
+    data class SetDetailDescriptionLength(val length: com.nuvio.tv.core.layout.DescriptionLength) : LayoutSettingsEvent()
+    data class SetPageTransitionsEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data class SetShowClockEnabled(val enabled: Boolean) : LayoutSettingsEvent()
+    data object ClearRowPosterOrientations : LayoutSettingsEvent()
     data class SetModernHeroFullScreenBackdropEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetHeroSectionEnabled(val enabled: Boolean) : LayoutSettingsEvent()
     data class SetDiscoverLocation(val location: DiscoverLocation) : LayoutSettingsEvent()
@@ -251,6 +269,51 @@ class LayoutSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             layoutPreferenceDataStore.modernLandscapePostersEnabled.distinctUntilChanged().collectLatest { enabled ->
                 updateUiStateIfChanged { it.copy(modernLandscapePostersEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.lightModeEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(lightModeEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.playerExitToHome.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(playerExitToHome = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.homeDescriptionLength.distinctUntilChanged().collectLatest { length ->
+                updateUiStateIfChanged { it.copy(homeDescriptionLength = length) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.detailDescriptionLength.distinctUntilChanged().collectLatest { length ->
+                updateUiStateIfChanged { it.copy(detailDescriptionLength = length) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.pageTransitionsEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(pageTransitionsEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.showClockEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(showClockEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.dynamicPosterAccentEnabled.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(dynamicPosterAccentEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.accentLogoFirst.distinctUntilChanged().collectLatest { enabled ->
+                updateUiStateIfChanged { it.copy(accentLogoFirst = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            layoutPreferenceDataStore.rowPosterStyles.distinctUntilChanged().collectLatest { styles ->
+                updateUiStateIfChanged { it.copy(customRowOrientationCount = styles.size) }
             }
         }
         viewModelScope.launch {
@@ -514,6 +577,33 @@ class LayoutSettingsViewModel @Inject constructor(
             is LayoutSettingsEvent.SetModernSidebarEnabled -> setModernSidebarEnabled(event.enabled)
             is LayoutSettingsEvent.SetModernSidebarBlurEnabled -> setModernSidebarBlurEnabled(event.enabled)
             is LayoutSettingsEvent.SetModernLandscapePostersEnabled -> setModernLandscapePostersEnabled(event.enabled)
+            is LayoutSettingsEvent.SetLightModeEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setLightModeEnabled(event.enabled)
+            }
+            is LayoutSettingsEvent.SetPlayerExitToHome -> viewModelScope.launch {
+                layoutPreferenceDataStore.setPlayerExitToHome(event.enabled)
+            }
+            is LayoutSettingsEvent.SetHomeDescriptionLength -> viewModelScope.launch {
+                layoutPreferenceDataStore.setHomeDescriptionLength(event.length)
+            }
+            is LayoutSettingsEvent.SetDetailDescriptionLength -> viewModelScope.launch {
+                layoutPreferenceDataStore.setDetailDescriptionLength(event.length)
+            }
+            is LayoutSettingsEvent.SetPageTransitionsEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setPageTransitionsEnabled(event.enabled)
+            }
+            is LayoutSettingsEvent.SetShowClockEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setShowClockEnabled(event.enabled)
+            }
+            is LayoutSettingsEvent.SetAccentLogoFirst -> viewModelScope.launch {
+                layoutPreferenceDataStore.setAccentLogoFirst(event.enabled)
+            }
+            is LayoutSettingsEvent.SetDynamicPosterAccentEnabled -> viewModelScope.launch {
+                layoutPreferenceDataStore.setDynamicPosterAccentEnabled(event.enabled)
+            }
+            LayoutSettingsEvent.ClearRowPosterOrientations -> viewModelScope.launch {
+                layoutPreferenceDataStore.clearRowPosterStyles()
+            }
             is LayoutSettingsEvent.SetModernHeroFullScreenBackdropEnabled -> setModernHeroFullScreenBackdropEnabled(event.enabled)
             is LayoutSettingsEvent.SetHeroSectionEnabled -> setHeroSectionEnabled(event.enabled)
             is LayoutSettingsEvent.SetDiscoverLocation -> setDiscoverLocation(event.location)

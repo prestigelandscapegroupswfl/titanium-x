@@ -88,6 +88,7 @@ class MDBListSettingsViewModel @Inject constructor(
             is MDBListSettingsEvent.ToggleMetacritic -> update { dataStore.setShowMetacritic(event.enabled) }
             is MDBListSettingsEvent.ToggleMal -> update { dataStore.setShowMal(event.enabled) }
             is MDBListSettingsEvent.ToggleShowOnHero -> update { dataStore.setShowOnHero(event.enabled) }
+            is MDBListSettingsEvent.SetDetailTopRatings -> update { dataStore.setDetailTopRatings(event.providers) }
         }
     }
 
@@ -240,6 +241,7 @@ data class MDBListSettingsUiState(
     val showMal: Boolean = true,
     val showOnHero: Boolean = false,
     val ratingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
+    val detailTopRatings: Set<String> = MDBListSettings.DEFAULT_DETAIL_TOP_RATINGS,
     val movingRatingKey: String? = null
 ) {
     fun fromSettings(settings: MDBListSettings): MDBListSettingsUiState = copy(
@@ -254,7 +256,8 @@ data class MDBListSettingsUiState(
         showMetacritic = settings.showMetacritic,
         showMal = settings.showMal,
         showOnHero = settings.showOnHero,
-        ratingOrder = settings.ratingOrder
+        ratingOrder = settings.ratingOrder,
+        detailTopRatings = settings.detailTopRatings
     )
 }
 
@@ -269,4 +272,5 @@ sealed class MDBListSettingsEvent {
     data class ToggleMetacritic(val enabled: Boolean) : MDBListSettingsEvent()
     data class ToggleMal(val enabled: Boolean) : MDBListSettingsEvent()
     data class ToggleShowOnHero(val enabled: Boolean) : MDBListSettingsEvent()
+    data class SetDetailTopRatings(val providers: Set<String>) : MDBListSettingsEvent()
 }

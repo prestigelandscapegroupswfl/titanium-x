@@ -240,6 +240,17 @@ fun ThemeSettingsContent(
                     }
                     SettingsHorizontalScrollIndicators(state = themeRowState)
                 }
+                // The "Vurgu rengi" theme follows the artwork in focus: say where it reads the colour.
+                if (uiState.selectedTheme == AppTheme.ACCENT) {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.layout_accent_logo_first),
+                        subtitle = stringResource(R.string.layout_accent_logo_first_sub),
+                        checked = uiState.accentLogoFirst,
+                        onToggle = {
+                            viewModel.onEvent(ThemeSettingsEvent.SetAccentLogoFirst(!uiState.accentLogoFirst))
+                        }
+                    )
+                }
                 SettingsToggleRow(
                     title = stringResource(R.string.appearance_amoled_mode),
                     subtitle = stringResource(R.string.appearance_amoled_mode_subtitle),
@@ -308,7 +319,29 @@ fun ThemeSettingsContent(
                 )
             }
 
-            AmbientModeSettingsCard()
+            // Ortam modu is an idle-screen behaviour, so it now lives under Gelişmiş.
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.appearance_interface),
+                subtitle = stringResource(R.string.appearance_interface_subtitle)
+            ) {
+                SettingsToggleRow(
+                    title = stringResource(R.string.layout_show_clock),
+                    subtitle = stringResource(R.string.layout_show_clock_sub),
+                    checked = uiState.showClockEnabled,
+                    onToggle = {
+                        viewModel.onEvent(ThemeSettingsEvent.SetShowClockEnabled(!uiState.showClockEnabled))
+                    }
+                )
+                SettingsToggleRow(
+                    title = stringResource(R.string.layout_page_transitions),
+                    subtitle = stringResource(R.string.layout_page_transitions_sub),
+                    checked = uiState.pageTransitionsEnabled,
+                    onToggle = {
+                        viewModel.onEvent(ThemeSettingsEvent.SetPageTransitionsEnabled(!uiState.pageTransitionsEnabled))
+                    }
+                )
+            }
 
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -318,7 +351,10 @@ fun ThemeSettingsContent(
                 SettingsActionRow(
                     title = stringResource(R.string.appearance_font),
                     subtitle = stringResource(R.string.appearance_font_subtitle),
-                    value = uiState.selectedFont.displayName,
+                    value = uiState.customFontId?.let { id ->
+                        com.nuvio.tv.core.player.SubtitleFontStore.get(androidx.compose.ui.platform.LocalContext.current)
+                            .fonts.value.firstOrNull { it.id == id }?.name
+                    } ?: uiState.selectedFont.displayName,
                     onClick = { showFontDialog = true }
                 )
                 SettingsActionRow(
@@ -345,19 +381,18 @@ fun ThemeSettingsContent(
     }
 
     if (showFontDialog) {
-        SettingsSingleChoiceDialog(
-            title = stringResource(R.string.appearance_font_dialog_title),
-            options = uiState.availableFonts.map { font ->
-                SettingsPickerOption(font, font.displayName, titleFontFamily = getFontFamily(font))
-            },
-            selectedValue = uiState.selectedFont,
-            onOptionSelected = { font ->
+        AppFontPickerDialog(
+            selectedFont = uiState.selectedFont,
+            customFontId = uiState.customFontId,
+            onBuiltInSelected = { font ->
                 viewModel.onEvent(ThemeSettingsEvent.SelectFont(font))
                 showFontDialog = false
             },
-            onDismiss = { showFontDialog = false },
-            width = 400.dp,
-            maxHeight = 280.dp
+            onCustomSelected = { id ->
+                viewModel.onEvent(ThemeSettingsEvent.SelectCustomFont(id))
+                showFontDialog = false
+            },
+            onDismiss = { showFontDialog = false }
         )
     }
 
@@ -475,7 +510,9 @@ private fun ThemeSwatchChip(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(palette.accentBrush()),
+                    .background(
+                        if (theme == AppTheme.ACCENT) AccentThemeSwatchBrush else palette.accentBrush()
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (isSelected) {
@@ -606,4 +643,13 @@ private fun AppTheme.localizedName(): String = when (this) {
     AppTheme.AMBER -> stringResource(R.string.theme_color_amber)
     AppTheme.ROSE -> stringResource(R.string.theme_color_rose)
     AppTheme.WHITE -> stringResource(R.string.theme_color_white)
+    AppTheme.ACCENT -> stringResource(R.string.theme_color_accent)
 }
+
+/** The "Accent" theme has no colour of its own: a colour wheel says it takes the artwork's. */
+private val AccentThemeSwatchBrush = androidx.compose.ui.graphics.Brush.sweepGradient(
+    listOf(
+        androidx.compose.ui.graphics.Color(0xFFE5484D), androidx.compose.ui.graphics.Color(0xFFF5A524), androidx.compose.ui.graphics.Color(0xFF46C46E),
+        androidx.compose.ui.graphics.Color(0xFF3E8EF7), androidx.compose.ui.graphics.Color(0xFF9B5DE5), androidx.compose.ui.graphics.Color(0xFFE5484D)
+    )
+)

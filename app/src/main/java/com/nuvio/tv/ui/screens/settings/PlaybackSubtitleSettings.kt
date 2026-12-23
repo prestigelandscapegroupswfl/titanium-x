@@ -73,6 +73,20 @@ internal fun PlaybackSubtitlesSection(
         enabled = enabled
     )
     SettingsToggleRow(
+        title = stringResource(R.string.sub_start_without_when_audio_matches),
+        subtitle = stringResource(R.string.sub_start_without_when_audio_matches_desc),
+        checked = style.startWithoutWhenAudioMatches,
+        onToggle = { onUpdate { setSubtitleStartWithoutWhenAudioMatches(!style.startWithoutWhenAudioMatches) } },
+        enabled = enabled
+    )
+    SettingsToggleRow(
+        title = stringResource(R.string.sub_start_with_embedded),
+        subtitle = stringResource(R.string.sub_start_with_embedded_desc),
+        checked = style.startWithEmbedded,
+        onToggle = { onUpdate { setSubtitleStartWithEmbedded(!style.startWithEmbedded) } },
+        enabled = enabled
+    )
+    SettingsToggleRow(
         title = stringResource(R.string.sub_show_only_preferred_languages),
         subtitle = stringResource(
             if (style.hasPreferredSubtitleLanguage) {

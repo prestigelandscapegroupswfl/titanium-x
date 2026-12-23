@@ -170,7 +170,7 @@
     <string name="hero_director">Režiser: %1$s</string>
     <string name="hero_writer">Scenarist: %1$s</string>
     <string name="hero_play">Predvajaj</string>
-    <string name="hero_play_episode">Predvajaj S%1$d, E%2$d</string>
+    <string name="hero_play_episode">Predvajaj S%1$d · E%2$d</string>
     <string name="hero_add_to_library">Dodaj v knjižnico</string>
     <string name="hero_remove_from_library">Odstrani iz knjižnice</string>
     <string name="hero_mark_watched">Označi kot ogledano</string>
@@ -212,9 +212,9 @@
 	<!-- MetaDetailsScreen -->
     <string name="detail_btn_play">Predvajaj</string>
     <string name="detail_btn_resume">Nadaljuj</string>
-    <string name="detail_btn_play_episode">Predvajaj S%1$dE%2$d</string>
-    <string name="detail_btn_resume_episode">Nadaljuj S%1$dE%2$d</string>
-    <string name="detail_btn_next_episode">Naslednja S%1$dE%2$d</string>
+    <string name="detail_btn_play_episode">Predvajaj S%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Nadaljuj S%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Naslednja S%1$d · E%2$d</string>
     <string name="detail_tab_cast">Ustvarjalci in zasedba</string>
     <string name="cast_role_creator">Ustvarjalec</string>
     <string name="cast_role_director">Režiser</string>
@@ -226,7 +226,7 @@
     <string name="detail_more_like_this_powered_by_trakt">Poganja Trakt</string>
     <string name="detail_comments_title">Komentarji</string>
 	<string name="detail_comments_subtitle">Ocene s Trakta</string>
-    <string name="detail_comments_subtitle_episode">Ocene s Trakta za S%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">Ocene s Trakta za S%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Serija</string>
     <string name="detail_comments_mode_episode">Epizoda</string>
     <string name="detail_comments_mode_episode_change">Spremeni epizodo (%1$s)</string>
@@ -1153,7 +1153,7 @@
     <string name="parental_severity_mild">Blago</string>
     <string name="player_ends_at">Konča se ob %1$s</string>
 	 <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->																							 
-	<string name="season_episode_format">S%1$d E%2$d</string>														 
+	<string name="season_episode_format">S%1$d · E%2$d</string>														 
     <string name="player_subtitle_delay">Zakasnitev podnapisov</string>
     <string name="player_error_title">Napaka pri predvajanju</string>
     <string name="player_go_back">Nazaj</string>
@@ -1620,7 +1620,7 @@
 	<!-- Plugin screen -->					  
 	<string name="plugin_version">Različica %1$s</string>												   
 	<!-- Stream screen -->					  
-	<string name="stream_episode_label">S%1$d E%2$d</string>														
+	<string name="stream_episode_label">S%1$d · E%2$d</string>														
 	<!-- Episode ratings -->						
 	<string name="ratings_season_label">S%1$d</string>
     <string name="ratings_episode_label">E%1$d</string>												  

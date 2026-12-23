@@ -9,7 +9,7 @@ private val supporterThemes = linkedMapOf(
 )
 
 private val standardThemes = listOf(AppTheme.WHITE) + AppTheme.entries.filterNot {
-    it == AppTheme.WHITE || it == AppTheme.CUSTOM || it in supporterThemes
+    it == AppTheme.WHITE || it == AppTheme.CUSTOM || it == AppTheme.ACCENT || it in supporterThemes
 }
 
 fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
@@ -17,7 +17,7 @@ fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
         .filterValues(entitlements::includes)
         .keys
         .toList()
-    return unlockedSupporterThemes + AppTheme.CUSTOM + standardThemes
+    return unlockedSupporterThemes + AppTheme.ACCENT + AppTheme.CUSTOM + standardThemes
 }
 
 fun resolveAppTheme(

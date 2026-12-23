@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import android.content.Context
@@ -1557,7 +1558,7 @@ class MetaDetailsViewModel @Inject constructor(
             fallbackItemType = itemType,
             settings = settings
         ) ?: return null
-        return CachedMdbListRatings(result.ratings, settings.enabledRatingOrder())
+        return CachedMdbListRatings(result.ratings, settings.detailTopRatingOrder())
     }
 
     private class CachedMdbListRatings(val ratings: MDBListRatings, val order: List<String>)
@@ -1576,7 +1577,7 @@ class MetaDetailsViewModel @Inject constructor(
         _uiState.update { state ->
             state.copy(
                 mdbListRatings = ratingsResult?.ratings,
-                mdbListRatingOrder = settings.enabledRatingOrder(),
+                mdbListRatingOrder = settings.detailTopRatingOrder(),
                 isMdbListRatingsActive = isMdbListActive
             )
         }
@@ -1757,6 +1758,11 @@ class MetaDetailsViewModel @Inject constructor(
                 runtime = enrichment.runtimeMinutes?.toString() ?: updated.runtime,
                 status = enrichment.status ?: updated.status,
                 ageRating = enrichment.ageRating ?: updated.ageRating,
+                digitalReleaseDate = enrichment.digitalRelease?.date,
+                streamingPlatform = enrichment.digitalRelease?.platform,
+                streamingReleaseDate = enrichment.digitalRelease?.platformDate,
+                streamingPlatformLogo = enrichment.digitalRelease?.platformLogo,
+                theatricalReleaseDate = enrichment.theatricalReleaseDate,
                 country = enrichment.countries?.joinToString(", ") ?: updated.country,
                 language = enrichment.language ?: updated.language
             )
@@ -1789,6 +1795,9 @@ class MetaDetailsViewModel @Inject constructor(
 
         if (enrichment != null && settings.useNetworks && enrichment.networks.isNotEmpty()) {
             updated = updated.copy(networks = enrichment.networks)
+        }
+        if (enrichment != null && settings.useNetworks && enrichment.watchProviders.isNotEmpty()) {
+            updated = updated.copy(watchProviders = enrichment.watchProviders)
         }
 
         if (enrichment != null && settings.useTrailers && enrichment.trailers.isNotEmpty()) {
@@ -2156,6 +2165,7 @@ class MetaDetailsViewModel @Inject constructor(
                 return NextToWatch(
                     watchProgress = runProgress,
                     isResume = runProgress != null,
+                    isNextUp = runProgress == null,
                     nextVideoId = runEpisode.id,
                     nextSeason = runEpisode.season,
                     nextEpisode = runEpisode.episode,
@@ -2318,7 +2328,8 @@ class MetaDetailsViewModel @Inject constructor(
                             nextVideoId = next.id,
                             nextSeason = next.season,
                             nextEpisode = next.episode,
-                            displayText = localizedContext.getString(R.string.detail_btn_next_episode, next.season, next.episode)
+                            displayText = localizedContext.getString(R.string.detail_btn_next_episode, next.season, next.episode),
+                            isNextUp = true
                         )
                     }
                 } else {
@@ -2338,7 +2349,8 @@ class MetaDetailsViewModel @Inject constructor(
                             nextVideoId = nextUnwatched.id,
                             nextSeason = nextUnwatched.season,
                             nextEpisode = nextUnwatched.episode,
-                            displayText = localizedContext.getString(R.string.detail_btn_next_episode, nextUnwatched.season, nextUnwatched.episode)
+                            displayText = localizedContext.getString(R.string.detail_btn_next_episode, nextUnwatched.season, nextUnwatched.episode),
+                            isNextUp = true
                         )
                     }
                 }
@@ -2400,6 +2412,7 @@ class MetaDetailsViewModel @Inject constructor(
                     nextVideoId = preferredEpisode.id,
                     nextSeason = s,
                     nextEpisode = e,
+                    isNextUp = hasWatchedSomething,
                     displayText = if (hasWatchedSomething) {
                         localizedContext.getString(R.string.detail_btn_next_episode, s, e)
                     } else {
@@ -3380,7 +3393,13 @@ class MetaDetailsViewModel @Inject constructor(
         if (!isPlayButtonFocused) return
 
         idleTimerJob = viewModelScope.launch {
-            delay(trailerDelayMs)
+            // Behind an open window the wait does not run; it starts over when the window closes.
+            androidx.compose.runtime.snapshotFlow { com.nuvio.tv.ui.components.OpenWindows.anyOpen }
+                .mapLatest { windowOpen ->
+                    if (!windowOpen) delay(trailerDelayMs)
+                    !windowOpen
+                }
+                .first { waited -> waited }
             setTrailerPlaybackState(
                 isPlaying = !trailerPlayInBackground,
                 showControls = false,

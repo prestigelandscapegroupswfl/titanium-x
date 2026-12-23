@@ -2,6 +2,7 @@ package com.nuvio.tv.core.player
 
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.usenet.BuiltInUsenetService
+import com.nuvio.tv.data.iptv.XtreamVodRepository
 import com.nuvio.tv.data.local.StreamAutoPlayMode
 import com.nuvio.tv.data.local.StreamAutoPlaySource
 import com.nuvio.tv.domain.model.AddonStreams
@@ -22,6 +23,15 @@ object StreamAutoPlaySelector {
         if (!firstAddonName.isNullOrBlank()) {
             val (first, rest) = streams.partition { isFromAddon(it, firstAddonName) }
             if (first.isNotEmpty()) return first + orderAddonStreams(rest, installedOrder, preferredNames)
+        }
+        // IPTV fork: the provider copies' group goes where it is set in the IPTV settings
+        // (first, after the first addon, or last), not wherever the addon order would put it.
+        val iptv = streams.firstOrNull { it.addonName == XtreamVodRepository.GROUP_NAME }
+        if (iptv != null) {
+            return XtreamVodRepository.placeGroup(
+                orderAddonStreams(streams.filter { it !== iptv }, installedOrder, preferredNames),
+                iptv
+            )
         }
         if (preferredNames.isNotEmpty()) {
             val (preferred, rest) = streams.partition { it.addonName in preferredNames }
@@ -109,6 +119,14 @@ object StreamAutoPlaySelector {
         return selectBingeGroupMatch(visible, targetBingeGroup)
     }
 
+    /**
+     * Whether [release], the one the show was watched from so far, should wait for the full list:
+     * it just failed to open, or the recommended source may turn out to be in a higher resolution.
+     */
+    fun mayGiveWay(release: Stream, mode: StreamAutoPlayMode, isEpisode: Boolean): Boolean =
+        mode == StreamAutoPlayMode.RECOMMENDED &&
+            (FailedSources.contains(release) || (isEpisode && RecommendedSource.canBeBeaten(release)))
+
     fun selectAutoPlayStream(
         streams: List<Stream>,
         mode: StreamAutoPlayMode,
@@ -119,7 +137,10 @@ object StreamAutoPlaySelector {
         selectedPlugins: Set<String>,
         preferredBingeGroup: String? = null,
         preferBingeGroupInSelection: Boolean = false,
-        bingeGroupOnly: Boolean = false
+        bingeGroupOnly: Boolean = false,
+        isEpisode: Boolean = false,
+        /** Of the film or episode, to tell what a file asks of the connection. */
+        runtimeMinutes: Int? = null
     ): Stream? {
         if (streams.isEmpty()) return null
 
@@ -135,7 +156,9 @@ object StreamAutoPlaySelector {
         fun isAddonStream(stream: Stream) =
             sourceName(stream) in installedAddonNames || sourceName(stream) == BuiltInUsenetService.GROUP_NAME
         val sourceScopedStreams = when (effectiveSource) {
-            StreamAutoPlaySource.ALL_SOURCES -> streams
+            // IPTV fork: a provider copy is never picked on its own (only to carry on a show
+            // already watched from the provider: the binge-group match below).
+            StreamAutoPlaySource.ALL_SOURCES -> streams.filter { it.addonName != XtreamVodRepository.GROUP_NAME }
             StreamAutoPlaySource.INSTALLED_ADDONS_ONLY -> streams.filter { it.serverTarget != null || isAddonStream(it) }
             StreamAutoPlaySource.ENABLED_PLUGINS_ONLY -> streams.filter { !isAddonStream(it) }
         }
@@ -154,9 +177,13 @@ object StreamAutoPlaySelector {
         // not be limited by autoplay source/addon selection filters. An installed-addons-only
         // filter would otherwise drop a plugin result set and open the sidebar.
         val targetBingeGroup = preferredBingeGroup?.trim().orEmpty()
+        var releaseSoFar: Stream? = null
         if (preferBingeGroupInSelection && targetBingeGroup.isNotEmpty()) {
             val bingeGroupMatch = selectBingeGroupMatch(streams, targetBingeGroup)
-            if (bingeGroupMatch != null) return bingeGroupMatch
+            if (bingeGroupMatch != null) {
+                if (!mayGiveWay(bingeGroupMatch, mode, isEpisode)) return bingeGroupMatch
+                releaseSoFar = bingeGroupMatch
+            }
             // When bingeGroupOnly is set (MANUAL mode with only binge-group
             // preference enabled), don't fall back to a non-matching stream —
             // return null so the caller shows the stream picker instead.
@@ -165,12 +192,31 @@ object StreamAutoPlaySelector {
 
         if (bingeGroupOnly) return null
 
+        if (mode == StreamAutoPlayMode.RECOMMENDED) {
+            fun recommend(from: List<Stream>) = RecommendedSource.pick(
+                from, isEpisode, targetBingeGroup, runtimeMinutes = runtimeMinutes
+            ) {
+                !it.isExternal() && it.youTubeIdToResolve() == null && isPlayable(it)
+            }
+            releaseSoFar?.let {
+                return RecommendedSource.releaseOrBetter(it, recommend(candidateStreams), runtimeMinutes)
+            }
+            return recommend(candidateStreams)
+                // IPTV fork: a provider copy only when nothing else fits.
+                ?: if (effectiveSource == StreamAutoPlaySource.ALL_SOURCES) {
+                    recommend(streams.filter { it.addonName == XtreamVodRepository.GROUP_NAME })
+                } else {
+                    null
+                }
+        }
+
         if (candidateStreams.isEmpty()) return null
 
         if (mode == StreamAutoPlayMode.MANUAL) return null
 
         return when (mode) {
-            StreamAutoPlayMode.MANUAL -> null
+            StreamAutoPlayMode.MANUAL,
+            StreamAutoPlayMode.RECOMMENDED -> null
             StreamAutoPlayMode.FIRST_STREAM -> candidateStreams.firstOrNull { isPlayable(it) }
             StreamAutoPlayMode.REGEX_MATCH -> {
                 val pattern = regexPattern.trim()

@@ -189,8 +189,10 @@ class PlayerRuntimeController(
     internal val contentType: String? = navigationArgs.contentType
     internal val contentName: String? = navigationArgs.contentName
     internal val poster: String? = navigationArgs.poster
-    internal val backdrop: String? = navigationArgs.backdrop
-    internal val logo: String? = navigationArgs.logo
+    // A hand-picked backdrop or logo ("Change artwork" on the details page) wins over the one passed in.
+    private val artworkChoice = com.nuvio.tv.core.artwork.ArtworkChoices.forId(navigationArgs.contentId)
+    internal val backdrop: String? = artworkChoice?.backdrop ?: navigationArgs.backdrop
+    internal val logo: String? = artworkChoice?.logo ?: navigationArgs.logo
     internal val videoId: String? = navigationArgs.videoId
     internal val initialSeason: Int? = navigationArgs.initialSeason
     internal val initialEpisode: Int? = navigationArgs.initialEpisode
@@ -281,8 +283,22 @@ class PlayerRuntimeController(
     }
 
     /** The sources the stream screen tried before this one, so the fallback goes on from them. */
-    private val sourcesTriedBeforePlayback = SourceFallbackHandoff.take(initialStreamUrl, currentStreamUrl)
-        ?.takeIf { autoSelectedSourceUrl != null }
+    private val autoSelectionHandoff = SourceFallbackHandoff.take(initialStreamUrl, currentStreamUrl)
+    private val sourcesTriedBeforePlayback = autoSelectionHandoff?.takeIf { autoSelectedSourceUrl != null }
+
+    /**
+     * True while the playing source is one the user chose; the sources panel then lists it above
+     * the recommended one. A source that started on its own, a remembered link included, is itself
+     * the recommended one there.
+     */
+    internal var sourcePickedByUser: Boolean =
+        !navigationArgs.autoPlayNav && autoSelectionHandoff == null
+
+    /** True while the source playing is the one this title was last watched from, opened on its own. */
+    internal var sourceFromLastUse: Boolean = navigationArgs.fromLinkCache
+
+    /** The release the show was watched from before this episode, to say so in the sources panel. */
+    internal var previousRelease: String? = PreviousRelease.before(navigationArgs.videoId)
     internal var sourceFallbackAttempts = sourcesTriedBeforePlayback?.attempts ?: 0
     internal val sourceFallbackTriedKeys = sourcesTriedBeforePlayback?.keys.orEmpty().toMutableSet()
     internal var sourceFallbackJob: Job? = null
@@ -573,6 +589,15 @@ class PlayerRuntimeController(
     /** Back buffer (ms) the user configured, captured at build to restore once DV7 status is known. */
     internal var configuredBackBufferMs: Int = 0
     internal var metaVideos: List<Video> = emptyList()
+    internal var translatedEpisodeText: TranslatedText? = null
+    /** TMDB's titles and texts of the seasons asked for so far, by season and episode. */
+    internal var episodeTexts: Map<Pair<Int, Int>, com.nuvio.tv.core.tmdb.TmdbEpisodeEnrichment> = emptyMap()
+    /** The title's own poster; [poster] may come from the custom poster source or be a still. */
+    internal var originalPoster: String? = null
+    internal var metaImdbId: String? = null
+    /** The custom poster source, and whether the info panel uses it. */
+    internal var customPosterPattern: String = ""
+    internal var infoPanelUsesCustomPoster: Boolean = true
     internal var playbackShuffleState: com.nuvio.tv.core.player.PlaybackShuffleState? = null
     internal var cloudPlaybackContext: CloudLibraryPlaybackContext? =
         cloudPlaybackSessionStore.load(cloudSessionToken)
@@ -607,6 +632,7 @@ class PlayerRuntimeController(
     internal var lastSubtitlePreferredLanguage: String? = null
     internal var lastSubtitleSecondaryLanguage: String? = null
     internal var lastUseForcedSubtitles: Boolean? = null
+    internal var lastStartWithoutWhenAudioMatches: Boolean? = null
     internal var pendingAddonSubtitleLanguage: String? = null
     internal var pendingAddonSubtitleTrackId: String? = null
     internal var pendingAudioSelectionAfterSubtitleRefresh: PendingAudioSelection? = null
@@ -873,6 +899,7 @@ class PlayerRuntimeController(
             fetchMetaDetails(contentId, contentType)
         }
         observeBlurUnwatchedEpisodes()
+        observeCustomPosterSource()
         observeEpisodeOptionsOverlayStyle()
         observeEpisodeWatchProgress()
         observeTorrentSettings()

@@ -70,8 +70,12 @@ internal suspend fun PlayerRuntimeController.resolveSelectedStreamWithFallback(
     return resolved
 }
 
-/** A Usenet release showed its first frame: results label it and fallback prefers it. */
+/**
+ * The first frame showed: the source counts as working again. A Usenet release is labelled in the
+ * results and preferred by its fallback.
+ */
 internal fun PlayerRuntimeController.recordPlayedRelease() {
+    com.nuvio.tv.core.player.FailedSources.forget(playingSourceTraces())
     val stream = streamFallbackSession?.current ?: return
     if (!stream.isUsenet() || !UsenetSidecar.isSessionUrl(currentStreamUrl)) return
     runCatching { UnplayableReleases.get(context).recordPlayed(stream) }
@@ -126,6 +130,8 @@ internal fun PlayerRuntimeController.tryNextStream(detailedError: String): Boole
                 streamFallbackStartPaused = paused
                 // Allow an immediately failing replacement to schedule its own fallback.
                 streamFallbackJob = null
+                sourcePickedByUser = false
+                sourceFromLastUse = false
                 switchToSourceStream(resolved)
             }
         } catch (cancelled: CancellationException) {

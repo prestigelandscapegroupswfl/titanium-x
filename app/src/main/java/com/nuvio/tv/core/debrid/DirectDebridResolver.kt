@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.debrid
 
+import com.nuvio.tv.core.player.FailedSources
+import com.nuvio.tv.core.player.SourceTraces
 import com.nuvio.tv.data.local.DebridSettingsDataStore
 import com.nuvio.tv.domain.model.StreamBehaviorHints
 import com.nuvio.tv.domain.model.Stream
@@ -78,6 +80,9 @@ class DirectDebridResolver @Inject constructor(
 
         return try {
             val result = deferred.await()
+            if (ownsResolve && result == DirectDebridResolveResult.NotCached) {
+                FailedSources.record(SourceTraces.of(stream))
+            }
             if (ownsResolve && result is DirectDebridResolveResult.Success) {
                 mutex.withLock {
                     resolvedCache[cacheKey] = CachedDirectDebridResolve(

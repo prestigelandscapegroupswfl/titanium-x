@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Quá nhiều lần thử. Vui lòng thử lại sau ít phút.</string>
     <string name="party_error_network">Không thể kết nối với phòng xem chung. Vui lòng kiểm tra kết nối của bạn.</string>
     <string name="party_source">Nguồn phòng</string>
-    <string name="party_episode_format">M%1$d T%2$d</string>
+    <string name="party_episode_format">M%1$d · T%2$d</string>
     <string name="party_host_only_title">Chỉ tôi có thể điều khiển phát lại</string>
     <string name="party_host_only_description">Những người khác vẫn có thể tự tạm dừng hoặc tua lại.</string>
     <string name="party_host_only_note">Chỉ chủ phòng có thể điều khiển phát lại</string>

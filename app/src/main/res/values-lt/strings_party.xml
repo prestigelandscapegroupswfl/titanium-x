@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Per daug bandymų. Bandykite dar kartą po kelių minučių.</string>
     <string name="party_error_network">Nepavyko prisijungti prie grupės. Patikrinkite ryšį.</string>
     <string name="party_source">Grupės šaltinis</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">Tik aš galiu valdyti atkūrimą</string>
     <string name="party_host_only_description">Kiti vis tiek gali pristabdyti arba atsukti atkūrimą sau.</string>
     <string name="party_host_only_note">Atkūrimą gali valdyti tik organizatorius</string>

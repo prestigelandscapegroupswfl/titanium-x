@@ -6,8 +6,6 @@ import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +50,7 @@ import com.nuvio.tv.domain.model.MembershipOverview
 import com.nuvio.tv.domain.model.MembershipOverviewState
 import com.nuvio.tv.ui.components.badgeStyle
 import com.nuvio.tv.ui.components.rememberMemberBadgeGradientBrush
+import com.nuvio.tv.ui.components.glass.overlayGlass
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import java.time.LocalDate
@@ -60,7 +59,6 @@ import java.util.Locale
 
 internal const val PatreonMembershipUrl = "https://www.patreon.com/settings/memberships"
 
-private val MembershipCardColor = Color(0xFF07080B)
 private val MembershipPrimaryText = Color(0xFFF6F7F9)
 private val MembershipSecondaryText = Color.White.copy(alpha = 0.65f)
 private val MembershipTertiaryText = Color.White.copy(alpha = 0.52f)
@@ -101,9 +99,7 @@ internal fun SupporterMembershipPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(28.dp))
-            .background(MembershipCardColor)
-            .border(NuvioTheme.spacing.hairline, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))
+            .overlayGlass(RoundedCornerShape(SettingsContainerRadius), NuvioTheme.colors.Secondary)
             .padding(horizontal = 28.dp, vertical = NuvioTheme.spacing.xxl)
     ) {
         MembershipPanelFront(
@@ -414,10 +410,10 @@ private fun MembershipPrimaryButton(
             .focusProperties { canFocus = isVisible }
             .fillMaxWidth(),
         colors = ButtonDefaults.colors(
-            containerColor = MembershipPrimaryText,
-            focusedContainerColor = NuvioTheme.colors.Primary,
-            contentColor = MembershipCardColor,
-            focusedContentColor = NuvioTheme.colors.OnPrimary
+            containerColor = NuvioTheme.colors.SurfaceVariant,
+            focusedContainerColor = NuvioTheme.colors.Secondary,
+            contentColor = NuvioTheme.colors.TextPrimary,
+            focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         shape = ButtonDefaults.shape(RoundedCornerShape(50))
     ) {

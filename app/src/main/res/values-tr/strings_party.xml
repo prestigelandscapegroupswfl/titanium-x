@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Çok fazla deneme. Birkaç dakika sonra tekrar deneyin.</string>
     <string name="party_error_network">Odaya ulaşılamadı. Bağlantınızı kontrol edin.</string>
     <string name="party_source">Odanın kaynağı</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · B%2$d</string>
     <string name="party_host_only_title">Oynatmayı yalnızca ben yöneteyim</string>
     <string name="party_host_only_description">Diğerleri yine de kendileri için duraklatabilir veya geri sarabilir.</string>
     <string name="party_host_only_note">Oynatmayı yalnızca ev sahibi yönetebilir</string>

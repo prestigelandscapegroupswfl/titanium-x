@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.integerResource
 import androidx.compose.ui.res.painterResource
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.brandWordmarkResource
@@ -24,3 +25,7 @@ fun BrandWordmark(
         alpha = alpha
     )
 }
+
+/** Size multiplier for the wordmark; the Alpha build's taller logo needs more room. */
+@Composable
+fun brandWordmarkScale(): Float = integerResource(com.nuvio.tv.R.integer.brand_wordmark_scale_percent) / 100f

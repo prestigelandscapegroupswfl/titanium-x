@@ -48,7 +48,7 @@
     <string name="party_error_rate_limited">Troppi tentativi. Riprova tra qualche minuto.</string>
     <string name="party_error_network">Impossibile raggiungere la watch party. Controlla la connessione.</string>
     <string name="party_source">Sorgente della party</string>
-    <string name="party_episode_format">S%1$d E%2$d</string>
+    <string name="party_episode_format">S%1$d · E%2$d</string>
     <string name="party_host_only_title">Solo io posso controllare la riproduzione</string>
     <string name="party_host_only_description">Gli altri possono comunque mettere in pausa o tornare indietro per sé.</string>
     <string name="party_host_only_note">Solo l\'host può controllare la riproduzione</string>

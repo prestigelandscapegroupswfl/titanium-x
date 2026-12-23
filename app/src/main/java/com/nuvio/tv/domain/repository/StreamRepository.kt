@@ -32,6 +32,9 @@ interface StreamRepository {
         contentId: String? = null
     ): Flow<NetworkResult<List<AddonStreams>>>
 
+    /** The name to show for a source: its addon's, or for an IPTV copy the account it plays from. */
+    fun sourceLabel(addonName: String?, url: String?): String? = addonName
+
     /**
      * Returns streams a recent search already holds for this video, including a plugin
      * continuation stored under a different search mode. Never starts a search.

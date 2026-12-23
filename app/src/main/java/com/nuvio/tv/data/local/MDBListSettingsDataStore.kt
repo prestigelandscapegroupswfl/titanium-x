@@ -35,6 +35,7 @@ class MDBListSettingsDataStore @Inject constructor(
     private val showMalKey = booleanPreferencesKey("mdblist_show_mal")
     private val showOnHeroKey = booleanPreferencesKey("mdblist_show_on_hero")
     private val ratingOrderKey = stringPreferencesKey("mdblist_rating_order")
+    private val detailTopRatingsKey = stringPreferencesKey("mdblist_detail_top_ratings")
 
     val settings: Flow<MDBListSettings> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
@@ -51,7 +52,10 @@ class MDBListSettingsDataStore @Inject constructor(
                 showMal = prefs[showMalKey] ?: true,
                 showOnHero = prefs[showOnHeroKey] ?: false,
                 ratingOrder = prefs[ratingOrderKey]?.split(",")?.filter { it.isNotBlank() }
-                    ?: MDBListSettings.DEFAULT_RATING_ORDER
+                    ?: MDBListSettings.DEFAULT_RATING_ORDER,
+                // Saved empty means "none", which is not the same as never chosen.
+                detailTopRatings = prefs[detailTopRatingsKey]?.split(",")?.filter { it.isNotBlank() }?.toSet()
+                    ?: MDBListSettings.DEFAULT_DETAIL_TOP_RATINGS
             )
         }
     }
@@ -98,6 +102,10 @@ class MDBListSettingsDataStore @Inject constructor(
 
     suspend fun setShowOnHero(enabled: Boolean) {
         store().edit { it[showOnHeroKey] = enabled }
+    }
+
+    suspend fun setDetailTopRatings(providers: Set<String>) {
+        store().edit { it[detailTopRatingsKey] = providers.joinToString(",") }
     }
 
     suspend fun setRatingOrder(order: List<String>) {

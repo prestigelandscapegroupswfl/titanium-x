@@ -10,11 +10,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +28,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -45,6 +51,9 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.toBitmap
+import com.nuvio.tv.ui.components.HomeClockText
+import com.nuvio.tv.ui.components.ImdbRatingSourceLabel
+import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -63,8 +72,22 @@ private const val BACKDROP_FADE_OUT_MS = 700
 private const val BLACK_HOLD_MS = 300L
 private const val ALL_FAILED_RETRY_MS = 15_000L
 private const val EMPTY_POLL_MS = 500L
-private const val MOTION_DURATION_MS = BACKDROP_FADE_IN_MS + TITLE_DELAY_MS.toInt() + TITLE_FADE_IN_MS +
-    SLIDE_HOLD_MS.toInt() + GENRES_FADE_OUT_MS + TITLE_FADE_OUT_MS + BACKDROP_FADE_OUT_MS
+private const val SLIDE_FADES_MS = BACKDROP_FADE_IN_MS + TITLE_FADE_IN_MS + GENRES_FADE_OUT_MS +
+    TITLE_FADE_OUT_MS + BACKDROP_FADE_OUT_MS
+private const val SLIDE_WAITS_MS = TITLE_DELAY_MS + SLIDE_HOLD_MS
+
+/**
+ * Length to ask for so an animation lasts as long as a slide. The system's animation speed
+ * ([scale], 0.5 on many TV boxes) shortens the fades but not the waits between them.
+ */
+internal fun ambientMotionDurationMs(scale: Float): Int =
+    if (scale <= 0f) SLIDE_FADES_MS + SLIDE_WAITS_MS.toInt() else (SLIDE_FADES_MS + SLIDE_WAITS_MS / scale).toInt()
+
+// Nuvio Legacy's line for the time left on the slide.
+private val ProgressLineWidth = 75.dp
+private val ProgressLineHeight = 1.5.dp
+private val ProgressLineEnd = 55.dp
+private val ProgressLineBottom = 44.5.dp
 
 private class LoadedSlide(
     val slide: AmbientSlide,
@@ -129,7 +152,8 @@ fun AmbientSlideshow(
                 motion = nextAmbientMotion(motion)
                 motionProgress.snapTo(0f)
                 val motionJob = launch {
-                    motionProgress.animateTo(1f, tween(MOTION_DURATION_MS, easing = LinearEasing))
+                    val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                    motionProgress.animateTo(1f, tween(ambientMotionDurationMs(scale), easing = LinearEasing))
                 }
                 backdropAlpha.animateTo(1f, tween(BACKDROP_FADE_IN_MS, easing = FastOutSlowInEasing))
                 delay(TITLE_DELAY_MS)
@@ -178,6 +202,28 @@ fun AmbientSlideshow(
                     )
                 )
         )
+        val accent = NuvioTheme.colors.Secondary
+        HomeClockText(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = ProgressLineEnd, top = 36.dp)
+        )
+        Spacer(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = ProgressLineEnd, bottom = ProgressLineBottom)
+                .size(ProgressLineWidth, ProgressLineHeight)
+                .graphicsLayer { alpha = backdropAlpha.value }
+                .drawBehind {
+                    val radius = CornerRadius(size.height / 2f)
+                    drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = radius)
+                    drawRoundRect(
+                        accent,
+                        size = size.copy(width = size.width * motionProgress.value),
+                        cornerRadius = radius
+                    )
+                }
+        )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -211,8 +257,20 @@ fun AmbientSlideshow(
                     modifier = titleModifier
                 )
             }
-            if (loaded.slide.genres.isNotEmpty()) {
+            val hasFacts = loaded.slide.facts.isNotEmpty() || loaded.slide.imdbRating != null
+            if (hasFacts) {
                 Spacer(modifier = Modifier.height(14.dp))
+                AmbientFacts(
+                    facts = loaded.slide.facts,
+                    imdbRating = loaded.slide.imdbRating,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = genresAlpha.value
+                        translationY = (1f - genresAlpha.value) * genresOffsetPx
+                    }
+                )
+            }
+            if (loaded.slide.genres.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(if (hasFacts) 6.dp else 14.dp))
                 Text(
                     text = loaded.slide.genres.joinToString("  •  "),
                     style = MaterialTheme.typography.titleSmall,
@@ -226,6 +284,28 @@ fun AmbientSlideshow(
                     }
                 )
             }
+        }
+    }
+}
+
+/** "2024 • 2 sa 46 dk • [IMDb] 8,5" */
+@Composable
+private fun AmbientFacts(facts: List<String>, imdbRating: String?, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        val text = facts.joinToString("  •  ")
+        if (text.isNotEmpty()) {
+            Text(text = text, style = style, color = Color.White, maxLines = 1)
+        }
+        if (imdbRating != null) {
+            if (text.isNotEmpty()) Text(text = "  •  ", style = style, color = Color.White, maxLines = 1)
+            ImdbRatingSourceLabel(
+                logoModifier = Modifier.size(28.dp),
+                textStyle = style,
+                textColor = Color.White
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = imdbRating, style = style, color = Color.White, maxLines = 1)
         }
     }
 }

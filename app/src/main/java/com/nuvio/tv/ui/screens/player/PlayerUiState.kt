@@ -97,6 +97,7 @@ data class PlayerUiState(
     val loadingIssueElapsedMs: Long = 0L,
     val pauseOverlayEnabled: Boolean = true,
     val osdClockEnabled: Boolean = true,
+    val hiddenPlayerButtons: Set<com.nuvio.tv.data.local.PlayerControlButton> = emptySet(),
     val transparentLetterbox: Boolean = false,
     val playerStatsHudEnabled: Boolean = false,
     val playerStatsHudButtonAvailable: Boolean = false,
@@ -248,6 +249,9 @@ data class PlayerUiState(
     // Stream info overlay
     val showStreamInfoOverlay: Boolean = false,
     val streamInfoData: StreamInfoData? = null,
+    /** The panel Down opens in place of the bar; null while it is closed. */
+    val infoPanel: PlayerInfoPanelData? = null,
+    val infoPanelStyle: com.nuvio.tv.data.local.PlayerInfoPanelStyle = com.nuvio.tv.data.local.PlayerInfoPanelStyle.DETAILED,
     // Torrent streaming state
     val isTorrentStream: Boolean = false,
     val torrentDownloadSpeed: Long = 0L,
@@ -454,6 +458,8 @@ sealed class PlayerEvent {
     data object OnPlayWithoutAudio : PlayerEvent()
     data object OnShowStreamInfo : PlayerEvent()
     data object OnDismissStreamInfo : PlayerEvent()
+    data object OnShowInfoPanel : PlayerEvent()
+    data object OnDismissInfoPanel : PlayerEvent()
     data object OnTogglePlayerStatsHud : PlayerEvent()
     data object OnToggleTorrentStats : PlayerEvent()
 }
@@ -489,6 +495,8 @@ data class StreamInfoData(
     // Video
     val videoCodec: String? = null,
     val videoDolbyVisionInfo: String? = null,
+    /** "Dolby Vision", "HDR10" or "HLG", as shown; null for SDR or when unknown. */
+    val videoHdr: String? = null,
     val videoWidth: Int? = null,
     val videoHeight: Int? = null,
     val videoFrameRate: Float? = null,

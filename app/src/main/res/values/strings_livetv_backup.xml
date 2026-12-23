@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NuvioTV fork: Canlı TV yedek dosyası. Çoğu NuvioPlusIPTV'den (GPL-3.0, nuvioplus/dev 7e76e57bb) uyarlandı. -->
+<resources>
+    <string name="iptv_backup_phone_title">NuvioAlpha Live TV backup</string>
+    <string name="iptv_phone_brand_name" translatable="false">NuvioAlpha</string>
+    <string name="iptv_phone_connected_to">Connected to %1$s</string>
+    <string name="iptv_backup_phone_save_heading">Save a backup</string>
+    <string name="iptv_backup_phone_save_text">Saves this TV\'s Live TV setup and IPTV accounts on your phone as a .nptv file.</string>
+    <string name="iptv_backup_phone_save_button">Save backup file</string>
+    <string name="iptv_backup_phone_restore_heading">Restore a backup</string>
+    <string name="iptv_backup_phone_restore_text">Choose a .nptv file to send to the TV. Nothing changes until you confirm on the TV.</string>
+    <string name="iptv_backup_phone_choose_file">Choose file</string>
+    <string name="iptv_backup_phone_restore_button">Send to TV</string>
+    <string name="iptv_phone_sending">Sending…</string>
+    <string name="iptv_phone_unreachable">Couldn\'t reach your TV. Make sure the backup screen is still open on the TV and you\'re on the same Wi‑Fi.</string>
+    <string name="iptv_phone_not_found">Not found</string>
+    <string name="iptv_backup_not_a_backup">That isn\'t a NuvioAlpha Live TV backup file (.nptv).</string>
+    <string name="iptv_backup_private_note">The backup file holds your playlist and IPTV logins. Keep it on your phone and don\'t share it.</string>
+    <string name="iptv_phone_network_note">Only works on the same Wi‑Fi as your TV. This page stops working when you close the screen on your TV.</string>
+    <string name="iptv_backup_phone_check_tv">Sent. Choose Restore on your TV to finish.</string>
+    <string name="iptv_backup_with_phone">Back up or restore with your phone</string>
+    <string name="iptv_backup_with_phone_hint">Move Live TV playlists, groups, settings and IPTV accounts to another TV</string>
+    <string name="iptv_backup_phone_steps">1. Put your phone on the same Wi-Fi as this TV.\n2. Scan the code with your phone\'s camera.\n3. Save the backup, or choose a backup file to send here.</string>
+    <string name="iptv_settings_phone_address">No camera? Type this on your phone: %1$s</string>
+    <string name="iptv_backup_no_network">Connect this TV to your home Wi-Fi or network to back up with your phone.</string>
+    <string name="iptv_settings_qr_code">QR code</string>
+    <string name="iptv_settings_your_tv">your TV</string>
+    <string name="iptv_backup_restore_title">Restore this backup?</string>
+    <string name="iptv_backup_restore_message">Backup from %1$s, %2$s. This TV\'s Live TV playlists, groups, favorites and settings are replaced with the backup\'s, and its IPTV accounts are added. Playlists and guides download again.</string>
+    <string name="iptv_backup_restore_button">Restore</string>
+    <string name="iptv_backup_restored">Backup restored. Playlists are downloading.</string>
+    <string name="iptv_backup_restore_failed">Couldn\'t restore the backup.</string>
+</resources>

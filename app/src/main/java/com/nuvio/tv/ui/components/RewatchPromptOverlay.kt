@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.components.glass.GlassDialogSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
-import androidx.tv.material3.Card
+import com.nuvio.tv.ui.components.glass.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
@@ -110,11 +111,7 @@ private fun RewatchQuestion(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         AmbientDialogEffect(onLeave)
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(NuvioTheme.radii.xl))
-                .background(NuvioTheme.colors.BackgroundCard)
-        ) {
+        GlassDialogSurface(modifier) {
             Column(
                 modifier = Modifier
                     .width(520.dp)
@@ -182,7 +179,7 @@ private fun RewatchQuestion(
                             .onFocusChanged { startFocused = it.isFocused },
                         colors = CardDefaults.colors(
                             containerColor = NuvioTheme.colors.BackgroundElevated,
-                            focusedContainerColor = NuvioTheme.colors.Secondary
+                            focusedContainerColor = NuvioTheme.colors.FocusFill
                         ),
                         border = CardDefaults.border(
                             focusedBorder = Border(
@@ -196,7 +193,7 @@ private fun RewatchQuestion(
                         Text(
                             text = stringResource(R.string.rewatch_prompt_confirm),
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (startFocused) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.TextPrimary,
+                            color = if (startFocused) NuvioTheme.colors.OnFocusFill else NuvioTheme.colors.TextPrimary,
                             modifier = Modifier
                                 .padding(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
                                 .fillMaxWidth(),

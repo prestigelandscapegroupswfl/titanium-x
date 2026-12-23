@@ -183,7 +183,7 @@
     <string name="hero_director">Sutradara: %1$s</string>
     <string name="hero_writer">Penulis: %1$s</string>
     <string name="hero_play">Putar</string>
-    <string name="hero_play_episode">Putar M%1$d E%2$d</string>
+    <string name="hero_play_episode">Putar M%1$d · E%2$d</string>
     <string name="hero_add_to_library">Tambah ke pustaka</string>
     <string name="hero_remove_from_library">Hapus dari pustaka</string>
     <string name="hero_mark_watched">Tandai sudah ditonton</string>
@@ -228,9 +228,9 @@
     <!-- MetaDetailsScreen -->
     <string name="detail_btn_play">Putar</string>
     <string name="detail_btn_resume">Lanjutkan</string>
-    <string name="detail_btn_play_episode">Putar M%1$d E%2$d</string>
-    <string name="detail_btn_resume_episode">Lanjutkan M%1$d E%2$d</string>
-    <string name="detail_btn_next_episode">Berikutnya M%1$d E%2$d</string>
+    <string name="detail_btn_play_episode">Putar M%1$d · E%2$d</string>
+    <string name="detail_btn_resume_episode">Lanjutkan M%1$d · E%2$d</string>
+    <string name="detail_btn_next_episode">Berikutnya M%1$d · E%2$d</string>
     <string name="detail_tab_cast">Pencipta dan Pemeran</string>
     <string name="cast_role_creator">Pencipta</string>
     <string name="cast_role_director">Sutradara</string>
@@ -242,7 +242,7 @@
     <string name="detail_more_like_this_powered_by_trakt">Disediakan oleh Trakt</string>
     <string name="detail_comments_title">Komentar</string>
     <string name="detail_comments_subtitle">Ulasan dari Trakt</string>
-    <string name="detail_comments_subtitle_episode">Ulasan dari Trakt untuk M%1$dE%2$d</string>
+    <string name="detail_comments_subtitle_episode">Ulasan dari Trakt untuk M%1$d · E%2$d</string>
     <string name="detail_comments_mode_show">Serial</string>
     <string name="detail_comments_mode_episode">Episode</string>
     <string name="detail_comments_mode_episode_change">Ganti Episode (%1$s)</string>
@@ -1343,7 +1343,7 @@
     <string name="parental_severity_mild">Ringan</string>
     <string name="player_ends_at">Berakhir pukul %1$s</string>
     <!-- Season/episode code shown in player UI (e.g. S01E02). %1$d = season, %2$d = episode. -->
-    <string name="season_episode_format">M%1$d E%2$d</string>
+    <string name="season_episode_format">M%1$d · E%2$d</string>
     <string name="player_subtitle_delay">Penundaan Subtitle</string>
     <string name="player_error_title">Error Pemutaran</string>
     <string name="player_go_back">Kembali</string>
@@ -1893,7 +1893,7 @@
     <string name="plugin_version">Versi %1$s</string>
 
     <!-- Stream screen -->
-    <string name="stream_episode_label">M%1$d E%2$d</string>
+    <string name="stream_episode_label">M%1$d · E%2$d</string>
 
     <!-- Episode ratings -->
     <string name="ratings_season_label">M%1$d</string>
