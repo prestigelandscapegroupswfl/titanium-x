@@ -211,6 +211,40 @@ class ProfileManagerRemovedProfileDataTest {
         }
     }
 
+    @Test
+    fun `a sync keeps a new profile that has not reached the account`() = runBlocking {
+        coEvery { profileDataStore.unsyncedProfileIds("account") } returns setOf(3)
+        val files = profileFiles(3)
+
+        manager.replaceAllProfiles(listOf(profile(1)), accountId = "account")
+
+        assertEquals(listOf(1, 3), storedProfiles.value.map { it.id })
+        assertTrue(files.all { it.exists() })
+        verify(exactly = 0) { credentialStore.removeProfile(3) }
+        verify(exactly = 1) { credentialStore.removeProfile(2) }
+        coVerify(exactly = 0) { profileDataStore.markProfilesSynced(any()) }
+    }
+
+    @Test
+    fun `a new profile the account lists is no longer kept`() = runBlocking {
+        coEvery { profileDataStore.unsyncedProfileIds("account") } returns setOf(3)
+
+        manager.replaceAllProfiles(listOf(profile(1), profile(3)), accountId = "account")
+
+        assertEquals(listOf(1, 3), storedProfiles.value.map { it.id })
+        coVerify(exactly = 1) { profileDataStore.markProfilesSynced(setOf(3)) }
+    }
+
+    @Test
+    fun `a created profile is marked for the account it still has to reach`() = runBlocking {
+        coEvery { profileDataStore.addProfile(any(), any()) } answers { storedProfiles.value += firstArg<UserProfile>() }
+
+        val created = manager.createProfile(name = "Test", avatarColorHex = "#1E88E5", accountId = "account")
+
+        assertEquals(4, created?.id)
+        coVerify(exactly = 1) { profileDataStore.addProfile(match { it.id == 4 }, "account") }
+    }
+
     private fun profileFiles(id: Int) = listOf(
         "datastore/library_preferences_p$id.preferences_pb",
         "datastore/library_preferences_p$id.preferences_pb.bak",

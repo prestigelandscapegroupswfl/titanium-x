@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,6 +17,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,6 +43,9 @@ class ProfileDataStore @Inject constructor(
     private val rememberLastProfileEnabledKey = booleanPreferencesKey("remember_last_profile_enabled")
     private val confirmExitEnabledKey = booleanPreferencesKey("confirm_exit_enabled")
     private val startupSplashEnabledKey = booleanPreferencesKey("startup_splash_enabled")
+
+    /** Profiles created on this device that their account does not list yet, as "profileId:accountId". */
+    private val unsyncedProfilesKey = stringSetPreferencesKey("unsynced_profiles")
 
     private val profileListType = Types.newParameterizedType(List::class.java, ProfileJson::class.java)
 
@@ -98,6 +103,33 @@ class ProfileDataStore @Inject constructor(
         }
     }
 
+    /** Adds a new profile, marked in the same write as not yet sent to [unsyncedAccountId]'s account. */
+    suspend fun addProfile(profile: UserProfile, unsyncedAccountId: String?) {
+        dataStore.edit { prefs ->
+            val current = parseProfiles(prefs[profilesJsonKey]).filterNot { it.id == profile.id }
+            prefs[profilesJsonKey] = serializeProfiles(current + profile)
+            val marks = prefs[unsyncedProfilesKey].orEmpty().withoutProfiles(setOf(profile.id))
+            prefs[unsyncedProfilesKey] =
+                if (unsyncedAccountId != null) marks + "${profile.id}:$unsyncedAccountId" else marks
+        }
+    }
+
+    suspend fun unsyncedProfileIds(accountId: String): Set<Int> =
+        dataStore.data.first()[unsyncedProfilesKey].orEmpty()
+            .filter { it.substringAfter(':') == accountId }
+            .mapNotNull { it.substringBefore(':').toIntOrNull() }
+            .toSet()
+
+    suspend fun markProfilesSynced(ids: Set<Int>) {
+        dataStore.edit { prefs ->
+            val marks = prefs[unsyncedProfilesKey] ?: return@edit
+            prefs[unsyncedProfilesKey] = marks.withoutProfiles(ids)
+        }
+    }
+
+    private fun Set<String>.withoutProfiles(ids: Set<Int>): Set<String> =
+        filterNot { it.substringBefore(':').toIntOrNull() in ids }.toSet()
+
     suspend fun upsertProfile(profile: UserProfile) {
         dataStore.edit { prefs ->
             val current = parseProfiles(prefs[profilesJsonKey]).toMutableList()
@@ -117,6 +149,7 @@ class ProfileDataStore @Inject constructor(
             val current = parseProfiles(prefs[profilesJsonKey]).toMutableList()
             current.removeAll { it.id == id }
             prefs[profilesJsonKey] = serializeProfiles(current)
+            prefs[unsyncedProfilesKey]?.let { prefs[unsyncedProfilesKey] = it.withoutProfiles(setOf(id)) }
             if ((prefs[activeProfileIdKey] ?: 1) == id) {
                 prefs[activeProfileIdKey] = 1
             }

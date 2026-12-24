@@ -49,9 +49,17 @@ class ProfileSyncService @Inject constructor(
     private val profileManager: ProfileManager,
     private val syncClientIdentity: SyncClientIdentity
 ) {
-    private val pullMutex = Mutex()
+    /**
+     * Held by a pull and by a push. A list fetched before a push landed would otherwise be written
+     * after it, and remove the profile that was just sent.
+     */
+    private val syncMutex = Mutex()
     private var pullFreshness = ProfilePullFreshness()
     private var lastPulledProfiles = emptyList<UserProfile>()
+
+    /** The signed-in account profiles are synced with, or null when signed out. */
+    val accountId: String?
+        get() = (authManager.authState.value as? AuthState.FullAccount)?.userId
 
     private suspend fun <T> withJwtRefreshRetry(block: suspend () -> T): T {
         return try {
@@ -63,8 +71,15 @@ class ProfileSyncService @Inject constructor(
     }
 
     suspend fun pushToRemote(): Result<Unit> = withContext(Dispatchers.IO) {
+        syncMutex.withLock { pushProfiles() }
+    }
+
+    /** Runs with [syncMutex] held. */
+    private suspend fun pushProfiles(): Result<Unit> =
         try {
-            val profiles = profileManager.profiles.value
+            // The stored list, not profiles.value: that one can lag behind a pull that just finished,
+            // and the push would then drop the profiles it brought from the account.
+            val profiles = profileManager.currentPersistedProfiles()
 
             val params = buildJsonObject {
                 put("p_client_max_profiles", ProfileManager.MAX_PROFILES)
@@ -89,17 +104,17 @@ class ProfileSyncService @Inject constructor(
                 postgrest.rpc("sync_push_profiles", params)
             }
 
+            profileManager.markProfilesSynced(profiles.map { it.id }.toSet())
             Log.d(TAG, "Pushed ${profiles.size} profiles to remote")
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to push profiles to remote", e)
             Result.failure(e)
         }
-    }
 
     suspend fun pullFromRemote(force: Boolean = false): Result<List<UserProfile>> = withContext(Dispatchers.IO) {
-        pullMutex.withLock {
-            val userId = (authManager.authState.value as? AuthState.FullAccount)?.userId
+        syncMutex.withLock {
+            val userId = accountId
             val now = SystemClock.elapsedRealtime()
             if (!force && userId != null && pullFreshness.isRecent(userId, now)) {
                 return@withLock Result.success(lastPulledProfiles)
@@ -127,17 +142,23 @@ class ProfileSyncService @Inject constructor(
                 }
 
                 if (profiles.isNotEmpty()) {
-                    profileManager.replaceAllProfiles(profiles)
+                    profileManager.replaceAllProfiles(profiles, accountId = userId)
                     Log.d(TAG, "Merged ${profiles.size} remote profiles into local store")
                 }
 
-                val currentUserId = (authManager.authState.value as? AuthState.FullAccount)?.userId
+                val currentUserId = accountId
                 if (userId != null && currentUserId == userId) {
                     lastPulledProfiles = profiles
                     pullFreshness = ProfilePullFreshness(
                         userId = userId,
                         pulledAtMs = SystemClock.elapsedRealtime()
                     )
+                }
+                // A profile whose first push failed (e.g. offline) is sent once the account answers again.
+                if (profiles.isNotEmpty() && userId != null && currentUserId == userId &&
+                    profileManager.unsyncedProfileIds(userId).isNotEmpty()
+                ) {
+                    pushProfiles()
                 }
                 Result.success(profiles)
             } catch (e: Exception) {

@@ -52,7 +52,8 @@ class ProfileManager internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     /**
-     * Held by a local delete and by a sync's [replaceAllProfiles], so neither runs inside the other. A
+     * Held by a local create, a local delete and a sync's [replaceAllProfiles], so none runs inside
+     * another. A sync that read the list before a create would write it back without the new profile. A
      * sync that listed an id mid-delete would clear its deleted mark, and the delete would then unlist it:
      * an unlisted, unmarked id whose in-flight writes recreate its files for the next profile to reuse it.
      */
@@ -104,6 +105,8 @@ class ProfileManager internal constructor(
 
     suspend fun currentPersistedActiveProfileId(): Int = profileDataStore.activeProfileId.first()
 
+    suspend fun currentPersistedProfiles(): List<UserProfile> = profileDataStore.profilesList.first()
+
     /**
      * True from the moment [profileId]'s data starts being deleted until a profile reusing its id is
      * created. Writes pinned to a profile skip it, so they cannot recreate a deleted profile's files.
@@ -129,32 +132,45 @@ class ProfileManager internal constructor(
         profileDataStore.setStartupSplashEnabled(enabled)
     }
 
+    /**
+     * [accountId] is the signed-in account the profile still has to be sent to: until
+     * [markProfilesSynced], that account's list does not remove it (see [replaceAllProfiles]).
+     */
     suspend fun createProfile(
         name: String,
         avatarColorHex: String,
         usesPrimaryAddons: Boolean = false,
         usesPrimaryPlugins: Boolean = false,
-        avatarId: String? = null
+        avatarId: String? = null,
+        accountId: String? = null
     ): UserProfile? {
-        val current = profiles.value
-        if (current.size >= MAX_PROFILES) return null
+        val profile = profileListMutex.withLock {
+            val current = profileDataStore.profilesList.first()
+            if (current.size >= MAX_PROFILES) return null
 
-        val usedIds = current.map { it.id }.toSet()
-        val nextId = (2..MAX_PROFILES).firstOrNull { it !in usedIds } ?: return null
+            val usedIds = current.map { it.id }.toSet()
+            val nextId = (2..MAX_PROFILES).firstOrNull { it !in usedIds } ?: return null
 
-        val profile = UserProfile(
-            id = nextId,
-            name = name.trim().ifEmpty { context.getString(R.string.profile_default_name, nextId) },
-            avatarColorHex = avatarColorHex,
-            usesPrimaryAddons = usesPrimaryAddons,
-            usesPrimaryPlugins = usesPrimaryPlugins,
-            avatarId = avatarId
-        )
-        factory.markProfileCreated(nextId)
-        profileDataStore.upsertProfile(profile)
-        profiles.first { entries -> entries.any { it.id == nextId } }
+            UserProfile(
+                id = nextId,
+                name = name.trim().ifEmpty { context.getString(R.string.profile_default_name, nextId) },
+                avatarColorHex = avatarColorHex,
+                usesPrimaryAddons = usesPrimaryAddons,
+                usesPrimaryPlugins = usesPrimaryPlugins,
+                avatarId = avatarId
+            ).also {
+                factory.markProfileCreated(nextId)
+                profileDataStore.addProfile(it, unsyncedAccountId = accountId)
+            }
+        }
+        profiles.first { entries -> entries.any { it.id == profile.id } }
         return profile
     }
+
+    /** The profiles [accountId]'s account does not list yet because they never reached it. */
+    suspend fun unsyncedProfileIds(accountId: String): Set<Int> = profileDataStore.unsyncedProfileIds(accountId)
+
+    suspend fun markProfilesSynced(ids: Set<Int>) = profileDataStore.markProfilesSynced(ids)
 
     suspend fun deleteProfile(id: Int): Boolean {
         if (id == 1) return false
@@ -175,17 +191,27 @@ class ProfileManager internal constructor(
     /**
      * Replaces the profile list with the account's list from the server. Profiles missing from it
      * were deleted on another device, so their local data goes too: profile ids are reused, and
-     * the next profile created with the same id would otherwise inherit it.
+     * the next profile created with the same id would otherwise inherit it. A profile created here
+     * that has not reached [accountId]'s account yet is missing for that reason only, so it stays.
      */
-    suspend fun replaceAllProfiles(remoteProfiles: List<UserProfile>) = profileListMutex.withLock {
-        val previousIds = profileDataStore.profilesList.first().map { it.id }.toSet()
+    suspend fun replaceAllProfiles(
+        remoteProfiles: List<UserProfile>,
+        accountId: String? = null
+    ) = profileListMutex.withLock {
+        val previousProfiles = profileDataStore.profilesList.first()
+        val previousIds = previousProfiles.map { it.id }.toSet()
         val remoteIds = remoteProfiles.map { it.id }.toSet()
+        val unsyncedIds = accountId?.let { profileDataStore.unsyncedProfileIds(it) }.orEmpty()
+        val keptProfiles = previousProfiles.filter { it.id in unsyncedIds && it.id !in remoteIds }
+        val keptIds = keptProfiles.map { it.id }.toSet()
         // Every listed id, before the list is published: a listed profile can become active at once,
         // and its writes are skipped while its id is still marked deleted (a reused id, or a local
         // delete of the same id that finished before this sync).
         remoteIds.forEach { id -> factory.markProfileCreated(id) }
-        profileDataStore.replaceAllProfiles(remoteProfiles)
-        (previousIds - remoteIds).forEach { id -> removeLocalProfileData(id) }
+        profileDataStore.replaceAllProfiles(remoteProfiles + keptProfiles)
+        val arrivedIds = unsyncedIds intersect remoteIds
+        if (arrivedIds.isNotEmpty()) profileDataStore.markProfilesSynced(arrivedIds)
+        (previousIds - remoteIds - keptIds).forEach { id -> removeLocalProfileData(id) }
     }
 
     private suspend fun removeLocalProfileData(id: Int) = withContext(dispatcher) {

@@ -364,7 +364,7 @@ internal fun ModernTimelineYearCounter(
         text = value.roundToInt().toString(),
         style = style,
         color = NuvioTheme.colors.Secondary,
-        modifier = Modifier.padding(end = 14.dp, bottom = bottomPadding)
+        modifier = Modifier.withoutRowHeight().padding(end = 14.dp, bottom = bottomPadding)
     )
 }
 
@@ -416,6 +416,16 @@ internal val TIMELINE_HEAD_SPRING: androidx.compose.animation.core.AnimationSpec
     )
 
 
+/**
+ * For what a row's header shows only while the row has focus: drawn where it would be, centred in
+ * the header, but adding nothing to its height. The counter is taller than the title, so it used to
+ * push the row's cards down 3 dp each time focus came in, and let them jump back when it left.
+ */
+private fun Modifier.withoutRowHeight(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    layout(placeable.width, 0) { placeable.placeRelative(0, -placeable.height / 2) }
+}
+
 /** Short accent line written right after a row's title while the row has focus. */
 @Composable
 internal fun ModernRowTitleAccent(
@@ -425,6 +435,7 @@ internal fun ModernRowTitleAccent(
     if (indexState.intValue < 0) return
     Box(
         modifier = Modifier
+            .withoutRowHeight()
             .padding(start = 12.dp, bottom = bottomPadding)
             .width(28.dp)
             .height(3.dp)
@@ -453,6 +464,7 @@ internal fun androidx.compose.foundation.layout.RowScope.ModernRowCounter(
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
+            .withoutRowHeight()
             .padding(end = 52.dp, bottom = bottomPadding)
             .background(Color(0xFF0A0B0E).copy(alpha = 0.62f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp)

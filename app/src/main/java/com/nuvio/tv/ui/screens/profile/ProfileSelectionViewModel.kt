@@ -196,24 +196,29 @@ class ProfileSelectionViewModel @Inject constructor(
         viewModelScope.launch {
             _isCreating.value = true
             val result = try {
-                val profile = profileManager.createProfile(
-                    name = name,
-                    avatarColorHex = avatarColorHex,
-                    avatarId = avatarId
-                )
-                if (profile != null) {
-                    profileSyncService.pushToRemote()
-                    val copyResult = copyFromProfileId?.let { sourceProfileId ->
-                        profileSettingsSyncService.copyProfileSetup(
-                            sourceProfileId = sourceProfileId,
-                            targetProfileId = profile.id,
-                            copyProviderCredentials = copyProviderCredentials
-                        )
+                // Not cancellable: the new profile can close the screen this runs in, and a create that
+                // stops after its local half never reaches the account.
+                withContext(NonCancellable) {
+                    val profile = profileManager.createProfile(
+                        name = name,
+                        avatarColorHex = avatarColorHex,
+                        avatarId = avatarId,
+                        accountId = profileSyncService.accountId
+                    )
+                    if (profile != null) {
+                        profileSyncService.pushToRemote()
+                        val copyResult = copyFromProfileId?.let { sourceProfileId ->
+                            profileSettingsSyncService.copyProfileSetup(
+                                sourceProfileId = sourceProfileId,
+                                targetProfileId = profile.id,
+                                copyProviderCredentials = copyProviderCredentials
+                            )
+                        }
+                        refreshProfilePinStates()
+                        CreateProfileResult.Created(profile, copyResult)
+                    } else {
+                        CreateProfileResult.Failed
                     }
-                    refreshProfilePinStates()
-                    CreateProfileResult.Created(profile, copyResult)
-                } else {
-                    CreateProfileResult.Failed
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -253,8 +258,10 @@ class ProfileSelectionViewModel @Inject constructor(
         if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
-            profileManager.updateProfile(profile)
-            profileSyncService.pushToRemote()
+            withContext(NonCancellable) {
+                profileManager.updateProfile(profile)
+                profileSyncService.pushToRemote()
+            }
             refreshProfilePinStates()
             _isSaving.value = false
         }

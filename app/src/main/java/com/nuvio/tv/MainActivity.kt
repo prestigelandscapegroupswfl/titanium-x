@@ -1154,6 +1154,11 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                     LaunchedEffect(actualRoute) {
                         optimisticRoute = null
                         ambientIdleController.onInteraction()
+                        // Startup skips the profile picker while there is one profile. Adding a second
+                        // from this screen would bring the picker up in its place, mid-session.
+                        if (actualRoute == Screen.ManageProfiles.route) {
+                            hasSelectedProfileThisSession = true
+                        }
                     }
 
                     // The player and home are routes inside this activity, so leaving the

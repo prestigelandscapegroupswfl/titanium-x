@@ -16,6 +16,13 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `a fix for a beta sits between that beta and the next one`() {
+        assertTrue(VersionUtils.isRemoteNewer(remote = "1.2.0-beta.10.1", local = "1.2.0-beta.10"))
+        assertTrue(VersionUtils.isRemoteNewer(remote = "1.2.0-beta.11", local = "1.2.0-beta.10.1"))
+        assertFalse(VersionUtils.isRemoteNewer(remote = "1.2.0-beta.10", local = "1.2.0-beta.10.1"))
+    }
+
+    @Test
     fun `prerelease for a later minor is newer than current stable`() {
         assertTrue(VersionUtils.isRemoteNewer("1.1.0-beta.1", "1.0.3"))
     }
