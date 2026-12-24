@@ -4,6 +4,7 @@ package com.nuvio.tv.ui.screens.home
 
 import com.nuvio.tv.ui.theme.UiEffects
 import com.nuvio.tv.domain.model.HomeRowDecoration
+import com.nuvio.tv.domain.model.RankFormat
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -302,7 +303,9 @@ private fun ModernCatalogRowItem(
     /** Spotlight rows: a year and IMDb line under the genres. */
     captionFacts: Boolean = false,
     /** The row draws one fixed focus frame; the card draws none of its own. */
-    rowDrawsFrame: Boolean = false
+    rowDrawsFrame: Boolean = false,
+    /** Ranking rows with the corner format: the card's place, written in its corner. */
+    cornerRank: Int? = null
 ) {
     val focusKey = when (payload) {
         is ModernPayload.Catalog -> payload.focusKey
@@ -500,6 +503,7 @@ private fun ModernCatalogRowItem(
         stripCaption = stripCaption,
         captionFacts = captionFacts,
         rowDrawsFrame = rowDrawsFrame,
+        cornerRank = cornerRank,
         expandRowCaption = delayTrailerStart,
         startWide = alwaysWideLead,
         prefetchWideArt = inWideExpandRow,
@@ -1035,7 +1039,22 @@ internal fun ModernRowSection(
         } else {
             rowStartPadding
         }
+        // Wide and outline ranking numbers. While a key is held the wide ones stay under their cards.
+        val sidewaysKeyHeld = remember(row.key) { mutableStateOf(false) }
+        val rankSpacing = NuvioTheme.spacing.md
+        val rankCardHeight = if (useLandscapePosters) landscapeCatalogCardHeight else portraitCatalogCardHeight
+        val rankContext = LocalContext.current
+        val rankNumbers = remember(row.decoration, row.rankFormat, useLandscapePosters, rankCardHeight, rankSpacing, density) {
+            if (row.decoration == HomeRowDecoration.RANK &&
+                (row.rankFormat == RankFormat.WIDE || row.rankFormat == RankFormat.OUTLINE)
+            ) {
+                RankNumbers(rankContext, row.rankFormat, useLandscapePosters, rankCardHeight, rankSpacing, density)
+            } else {
+                null
+            }
+        }
         val horizontalBringIntoViewSpec = remember(
+            rankNumbers,
             density, rowStartPadding, isRtl, effectiveExpandEnabled, pinnedFrame,
             expandedCardWidthPx, edgeMarginPx
         ) {
@@ -1051,6 +1070,13 @@ internal fun ModernRowSection(
                     containerSize: Float
                 ): Float {
                     val childSize = abs(size)
+                    // A wide or outline number comes on screen with its card.
+                    val focusedIndex = pinnedFrameIndex.intValue
+                    val numberRoom = if (rankNumbers != null && focusedIndex in 0 until minOf(rowItemCount, MODERN_RANK_LIMIT)) {
+                        rankNumbers.placed(focusedIndex + 1).room
+                    } else {
+                        0f
+                    }
                     if (isRtl) {
                         val childSmallerThanParent = childSize <= containerSize
                         val initialTarget = containerSize - parentStartOffsetPx.toFloat()
@@ -1060,7 +1086,7 @@ internal fun ModernRowSection(
                             } else {
                                 initialTarget
                             }
-                        val distance = (offset + size) - targetForTrailingEdge
+                        val distance = (offset + size + numberRoom) - targetForTrailingEdge
                         return if (abs(distance) < 1f) 0f else distance
                     }
                     // Legacy (alvoScrollFil): the row stays still while the selector walks
@@ -1077,8 +1103,8 @@ internal fun ModernRowSection(
                     }
                     val end = offset + width + edgeMarginPx
                     val distance = when {
-                        offset < start -> offset - start
-                        end > containerSize -> minOf(end - containerSize, offset - start)
+                        offset - numberRoom < start -> offset - numberRoom - start
+                        end > containerSize -> minOf(end - containerSize, offset - numberRoom - start)
                         else -> 0f
                     }
                     return if (abs(distance) < 1f) 0f else distance
@@ -1124,12 +1150,16 @@ internal fun ModernRowSection(
                         if (event.type == KeyEventType.KeyDown) {
                             leavingRowVertically[0] = event.key == Key.DirectionUp || event.key == Key.DirectionDown
                         }
+                        sidewaysKeyHeld.value = event.type == KeyEventType.KeyDown &&
+                            (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) &&
+                            event.nativeKeyEvent.repeatCount > 0
                         false
                     }
                     .onFocusChanged { state ->
                         if (!state.hasFocus) {
                             rowCounterIndex.intValue = -1
                             pinnedFrameIndex.intValue = -1
+                            sidewaysKeyHeld.value = false
                             if (leavingRowVertically[0]) {
                                 leavingRowVertically[0] = false
                                 leftFromShowAll.value = false
@@ -1322,9 +1352,18 @@ internal fun ModernRowSection(
                                 isRowLead = isRowLead,
                                 onPreloadLead = onPreloadAdjacentItem,
                                 captionFacts = row.decoration == HomeRowDecoration.SPOTLIGHT,
-                                rowDrawsFrame = pinnedFrame
+                                rowDrawsFrame = pinnedFrame,
+                                cornerRank = if (showRank && row.rankFormat == RankFormat.CORNER) index + 1 else null
                             ) }
                             when {
+                                showRank && row.rankFormat == RankFormat.CORNER -> catalogCard()
+                                showRank && rankNumbers != null -> ModernRankFormatCard(
+                                    rank = index + 1,
+                                    numbers = rankNumbers,
+                                    cardHeight = rankedCardHeight,
+                                    raised = { rowCounterIndex.intValue == index && !sidewaysKeyHeld.value },
+                                    card = catalogCard
+                                )
                                 showRank -> ModernRankedCard(
                                     rank = index + 1,
                                     cardHeight = rankedCardHeight,
@@ -1459,7 +1498,9 @@ private fun ModernCarouselCard(
     /** Focus is in this expanding-poster row: load the wide art before the card needs it. */
     prefetchWideArt: Boolean = false,
     /** The row draws one fixed focus frame; the card draws none of its own. */
-    rowDrawsFrame: Boolean = false
+    rowDrawsFrame: Boolean = false,
+    /** The card's place in its row, written in its top start corner. */
+    cornerRank: Int? = null
 ) {
     val cardShape = remember(cardCornerRadius) { RoundedCornerShape(cardCornerRadius) }
     val cardDepthStyle = LocalCardDepthStyle.current
@@ -2097,6 +2138,16 @@ private fun ModernCarouselCard(
                 )
             }
 
+            if (cornerRank != null && !isPlaceholderItem) {
+                ModernRankCornerBadge(
+                    rank = cornerRank,
+                    cardHeight = cardHeight,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .zIndex(2f)
+                )
+            }
+
             if (isWatched) {
                 WatchedMarker(
                     modifier = Modifier
@@ -2122,7 +2173,8 @@ private fun ModernCarouselCard(
                 .recompositionHighlighter()
         ) {
             renderCard()
-            if (item.title.isNotBlank()) {
+            val reservesLabelSpace = item.imageUrl.isPlaceholder()
+            if (item.title.isNotBlank() || reservesLabelSpace) {
                 val resolvedLabelTitleStyle = remember(item.title, labelTitleStyle) {
                     labelTitleStyle.copy(textDirection = item.title.contentTextDirection())
                 }
@@ -2140,7 +2192,7 @@ private fun ModernCarouselCard(
                         end = labelHorizontalPadding
                     )
                 )
-                item.subtitle?.takeIf { it.isNotBlank() }?.let { subtitle ->
+                (item.subtitle?.takeIf { it.isNotBlank() } ?: "".takeIf { reservesLabelSpace })?.let { subtitle ->
                     val resolvedSubtitleStyle = remember(subtitle, labelSmallStyle) {
                         labelSmallStyle.copy(textDirection = subtitle.contentTextDirection())
                     }

@@ -917,7 +917,8 @@
     <string name="iptv_settings_open_group_last_desc">"En son kanal izlediğiniz grup"</string>
     <string name="iptv_settings_open_live_tv_on">"Canlı TV'yi şurada aç"</string>
     <string name="iptv_settings_open_live_tv_on_summary">"Canlı TV'yi açtığınızda kanal listesinin hangi grupla başlayacağı"</string>
-    <string name="iptv_settings_open_the_app_on">"Uygulamayı açılış yeri"</string>
+    <string name="iptv_settings_open_the_app_on">"Uygulamayı şurada aç"</string>
+    <string name="iptv_settings_open_the_app_on_summary">"Uygulama başlayınca karşınıza gelecek sayfa"</string>
     <string name="iptv_settings_opening_channel_surfing">"Açılış ve kanal gezintisi"</string>
     <string name="iptv_settings_opening_live_tv">"Canlı TV’yi açma"</string>
     <string name="iptv_settings_opening_live_tv_changing_channels_the_info_bar">"Canlı TV’yi açma, kanal değiştirme, bilgi çubuğu"</string>

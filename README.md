@@ -99,7 +99,6 @@ Nuvio Alpha does not include a TMDB key. Without one, release dates, cast, some 
 If you already saved a key in the Nuvio mobile app, it syncs when you sign in with the same account.
 
 ## Known limitations
-- Sign-in for Trakt, Simkl and MDBList is not in the current APKs. It is planned for the next release. Trakt limits apps without production access to 16 users, so Trakt sign-in may be refused until that access is granted.
 - Premiumize sign-in is not set up in this build.
 - Trailers sometimes fail to load when YouTube blocks the connection.
 - The new features are most complete in English and Turkish. Other languages may show some English text.
@@ -117,7 +116,7 @@ You need a JDK and the Android SDK. Service settings such as the Nuvio account s
 ## Privacy
 Nuvio Alpha has no server of its own and this build sends no analytics or crash reports.
 
-Once Trakt, Simkl and MDBList sign-in is available, when you sign in with a device code, the access token is stored on your device and is sent only to that service, to sync your watch history and library. It stays on your device until you sign out of that service in the app's settings, and signing out removes it. For Trakt and MDBList, signing out also asks the service to revoke the token. If the TV is offline at that moment, the token is still removed from the device but stays valid at Trakt for up to 7 days.
+When you sign in to Trakt, Simkl or MDBList with a device code, the access token is stored on your device and is sent only to that service, to sync your watch history and library. It stays on your device until you sign out of that service in the app's settings, and signing out removes it. For Trakt and MDBList, signing out also asks the service to revoke the token. If the TV is offline at that moment, the token is still removed from the device but stays valid at Trakt for up to 7 days.
 
 To have the data a service holds about you deleted, use that service's own account settings. Each service's privacy policy applies to that data.
 

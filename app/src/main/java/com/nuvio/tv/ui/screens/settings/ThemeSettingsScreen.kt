@@ -72,6 +72,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
+import com.nuvio.tv.domain.model.GlassTone
 import com.nuvio.tv.domain.model.SettingsUiStyle
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
@@ -105,6 +106,7 @@ fun ThemeSettingsContent(
     val appIconState by viewModel.appIconState.collectAsStateWithLifecycle()
     var showFontDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showGlassToneDialog by remember { mutableStateOf(false) }
     var showAppIconDialog by remember { mutableStateOf(false) }
     var showCustomThemeDialog by remember(uiState.customThemeGradientEnabled) { mutableStateOf(false) }
     var restoreCustomThemeFocus by remember { mutableStateOf(false) }
@@ -300,6 +302,12 @@ fun ThemeSettingsContent(
                         )
                     }
                 }
+                SettingsActionRow(
+                    title = stringResource(R.string.appearance_glass_tone),
+                    subtitle = stringResource(R.string.appearance_glass_tone_subtitle),
+                    value = stringResource(uiState.glassTone.labelRes),
+                    onClick = { showGlassToneDialog = true }
+                )
             }
 
             SettingsGroupCard(
@@ -393,6 +401,19 @@ fun ThemeSettingsContent(
                 showFontDialog = false
             },
             onDismiss = { showFontDialog = false }
+        )
+    }
+
+    if (showGlassToneDialog) {
+        SettingsSingleChoiceDialog(
+            title = stringResource(R.string.appearance_glass_tone),
+            options = GlassTone.entries.map { SettingsPickerOption(it, stringResource(it.labelRes)) },
+            selectedValue = uiState.glassTone,
+            onOptionSelected = {
+                viewModel.onEvent(ThemeSettingsEvent.SelectGlassTone(it))
+                showGlassToneDialog = false
+            },
+            onDismiss = { showGlassToneDialog = false }
         )
     }
 
@@ -653,3 +674,10 @@ private val AccentThemeSwatchBrush = androidx.compose.ui.graphics.Brush.sweepGra
         androidx.compose.ui.graphics.Color(0xFF3E8EF7), androidx.compose.ui.graphics.Color(0xFF9B5DE5), androidx.compose.ui.graphics.Color(0xFFE5484D)
     )
 )
+
+private val GlassTone.labelRes: Int
+    get() = when (this) {
+        GlassTone.DARK -> R.string.glass_tone_dark
+        GlassTone.MEDIUM -> R.string.glass_tone_medium
+        GlassTone.LIGHT -> R.string.glass_tone_light
+    }

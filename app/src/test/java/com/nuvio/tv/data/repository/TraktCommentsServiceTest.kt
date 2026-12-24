@@ -110,4 +110,13 @@ class TraktCommentsServiceTest {
         assertEquals(10, selected.size)
         assertEquals((1L..10L).toList(), selected.map { it.id })
     }
+
+    @Test
+    fun `decodeHtmlEntities decodes known entities once and keeps the rest`() {
+        assertEquals("a b & c", decodeHtmlEntities("a&nbsp;b &amp; c"))
+        assertEquals("it's \"<ok>\"", decodeHtmlEntities("it&#39;s &quot;&lt;ok&gt;&quot;"))
+        assertEquals("é \uD83D\uDE00", decodeHtmlEntities("&#xE9;&#160;&#128512;"))
+        assertEquals("&lt;", decodeHtmlEntities("&amp;lt;"))
+        assertEquals("R&B; &foo; &#0; &#9999999;", decodeHtmlEntities("R&B; &foo; &#0; &#9999999;"))
+    }
 }

@@ -283,6 +283,35 @@ internal fun containsInlineSpoilers(comment: String?): Boolean {
     return INLINE_SPOILER_REGEX.containsMatchIn(comment)
 }
 
+private val HTML_ENTITY_REGEX = Regex("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,6});")
+
+/** Trakt returns some comments with HTML entities in them, such as `&nbsp;`; unknown ones stay as they are. */
+internal fun decodeHtmlEntities(text: String): String =
+    HTML_ENTITY_REGEX.replace(text) { match ->
+        val name = match.groupValues[1]
+        val decoded = when (name.lowercase()) {
+            "nbsp" -> " "
+            "amp" -> "&"
+            "lt" -> "<"
+            "gt" -> ">"
+            "quot" -> "\""
+            "apos" -> "'"
+            else -> {
+                val code = when {
+                    name.startsWith("#x", ignoreCase = true) -> name.drop(2).toIntOrNull(16)
+                    name.startsWith("#") -> name.drop(1).toIntOrNull()
+                    else -> null
+                }
+                when {
+                    code == null || code == 0 || !Character.isValidCodePoint(code) -> match.value
+                    code == 0xA0 -> " "
+                    else -> String(Character.toChars(code))
+                }
+            }
+        }
+        decoded
+    }
+
 internal fun stripInlineSpoilerMarkup(comment: String?): String {
     if (comment.isNullOrBlank()) return ""
     return comment
@@ -316,13 +345,16 @@ private fun toReviewModel(dto: TraktCommentDto, appContext: android.content.Cont
             ?.takeIf { it.isNotBlank() }
         ?: appContext.getString(com.nuvio.tv.R.string.trakt_user_fallback)
 
+    // Decoded first, so an encoded spoiler tag is still recognised.
+    val comment = decodeHtmlEntities(dto.comment.orEmpty())
+
     return TraktCommentReview(
         id = dto.id,
         authorDisplayName = authorDisplayName,
         authorUsername = dto.user?.username?.takeIf { it.isNotBlank() },
-        comment = stripInlineSpoilerMarkup(dto.comment),
+        comment = stripInlineSpoilerMarkup(comment),
         spoiler = dto.spoiler == true,
-        containsInlineSpoilers = containsInlineSpoilers(dto.comment),
+        containsInlineSpoilers = containsInlineSpoilers(comment),
         review = dto.review == true,
         likes = dto.likes ?: 0,
         rating = dto.userStats?.rating,

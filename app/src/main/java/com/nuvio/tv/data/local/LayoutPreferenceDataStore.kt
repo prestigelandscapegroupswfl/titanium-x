@@ -104,6 +104,7 @@ class LayoutPreferenceDataStore @Inject constructor(
     private val focusedPosterBackdropExpandEnabledKey = booleanPreferencesKey("focused_poster_backdrop_expand_enabled")
     private val focusedPosterBackdropExpandDelaySecondsKey = intPreferencesKey("focused_poster_backdrop_expand_delay_seconds")
     private val focusedPosterBackdropTrailerEnabledKey = booleanPreferencesKey("focused_poster_backdrop_trailer_enabled")
+    private val rowStyleTrailersEnabledKey = booleanPreferencesKey("row_style_trailers_enabled")
     private val focusedPosterBackdropTrailerMutedKey = booleanPreferencesKey("focused_poster_backdrop_trailer_muted")
     private val focusedPosterTrailerContinueInDetailsKey = booleanPreferencesKey("focused_poster_trailer_continue_in_details")
     private val focusedPosterBackdropTrailerPlaybackTargetKey =
@@ -372,6 +373,11 @@ class LayoutPreferenceDataStore @Inject constructor(
 
     val focusedPosterBackdropTrailerEnabled: Flow<Boolean> = profileFlow { prefs ->
         prefs[focusedPosterBackdropTrailerEnabledKey] ?: false
+    }
+
+    /** Trailers inside the cards of spotlight and expanding-poster rows, apart from the general setting. */
+    val rowStyleTrailersEnabled: Flow<Boolean> = profileFlow { prefs ->
+        prefs[rowStyleTrailersEnabledKey] ?: true
     }
 
     val focusedPosterBackdropTrailerMuted: Flow<Boolean> = profileFlow { prefs ->
@@ -878,6 +884,12 @@ class LayoutPreferenceDataStore @Inject constructor(
             if (!enabled) {
                 prefs[focusedPosterBackdropTrailerMutedKey] = true
             }
+        }
+    }
+
+    suspend fun setRowStyleTrailersEnabled(enabled: Boolean) {
+        store().edit { prefs ->
+            prefs[rowStyleTrailersEnabledKey] = enabled
         }
     }
 

@@ -12,6 +12,7 @@ import com.nuvio.tv.core.tmdb.TmdbCollectionSourceResolver
 import com.nuvio.tv.core.util.hasNoReleaseInfo
 import com.nuvio.tv.core.util.isUnreleased
 import com.nuvio.tv.core.trakt.TraktPublicListSourceResolver
+import com.nuvio.tv.data.trailer.TrailerPlaybackSource
 import com.nuvio.tv.data.trailer.TrailerService
 import com.nuvio.tv.data.local.CollectionsDataStore
 import com.nuvio.tv.data.local.LayoutPreferenceDataStore
@@ -86,6 +87,8 @@ data class FolderDetailUiState(
     val focusedPosterBackdropExpandEnabled: Boolean = false,
     val focusedPosterBackdropExpandDelaySeconds: Int = 3,
     val focusedPosterBackdropTrailerEnabled: Boolean = false,
+    val rowStyleTrailersEnabled: Boolean = true,
+    val trailerDelaySeconds: Int = 7,
     val focusedPosterBackdropTrailerMuted: Boolean = true,
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =
         FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,
@@ -129,6 +132,7 @@ class FolderDetailViewModel @Inject constructor(
     private val addonRepository: AddonRepository,
     private val catalogRepository: CatalogRepository,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
+    private val trailerSettingsDataStore: com.nuvio.tv.data.local.TrailerSettingsDataStore,
     private val watchProgressRepository: WatchProgressRepository,
     private val watchedSeriesStateHolder: com.nuvio.tv.data.local.WatchedSeriesStateHolder,
     private val tmdbService: com.nuvio.tv.core.tmdb.TmdbService,
@@ -322,6 +326,8 @@ class FolderDetailViewModel @Inject constructor(
             val focusedPosterBackdropExpandEnabled = layoutPreferenceDataStore.focusedPosterBackdropExpandEnabled.first()
             val focusedPosterBackdropExpandDelaySeconds = layoutPreferenceDataStore.focusedPosterBackdropExpandDelaySeconds.first()
             val focusedPosterBackdropTrailerEnabled = layoutPreferenceDataStore.focusedPosterBackdropTrailerEnabled.first()
+            val rowStyleTrailersEnabled = layoutPreferenceDataStore.rowStyleTrailersEnabled.first()
+            val trailerDelaySeconds = trailerSettingsDataStore.settings.first().delaySeconds
             val focusedPosterBackdropTrailerMuted = layoutPreferenceDataStore.focusedPosterBackdropTrailerMuted.first()
             val focusedPosterBackdropTrailerPlaybackTarget =
                 layoutPreferenceDataStore.focusedPosterBackdropTrailerPlaybackTarget.first()
@@ -431,6 +437,8 @@ class FolderDetailViewModel @Inject constructor(
                     focusedPosterBackdropExpandDelaySeconds = focusedPosterBackdropExpandDelaySeconds,
                     focusedPosterBackdropTrailerEnabled = focusedPosterBackdropTrailerEnabled &&
                         AppFeaturePolicy.inAppTrailerPlaybackEnabled,
+                    rowStyleTrailersEnabled = rowStyleTrailersEnabled,
+                    trailerDelaySeconds = trailerDelaySeconds,
                     focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
                     focusedPosterBackdropTrailerPlaybackTarget = focusedPosterBackdropTrailerPlaybackTarget,
                     classicFocusGradientEnabled = classicFocusGradientEnabled && homeLayout == HomeLayout.CLASSIC,
@@ -675,6 +683,8 @@ class FolderDetailViewModel @Inject constructor(
                         focusedPosterBackdropExpandEnabled = s.focusedPosterBackdropExpandEnabled,
                         focusedPosterBackdropExpandDelaySeconds = s.focusedPosterBackdropExpandDelaySeconds,
                         focusedPosterBackdropTrailerEnabled = s.focusedPosterBackdropTrailerEnabled,
+                        rowStyleTrailersEnabled = s.rowStyleTrailersEnabled,
+                        trailerDelaySeconds = s.trailerDelaySeconds,
                         focusedPosterBackdropTrailerMuted = s.focusedPosterBackdropTrailerMuted,
                         focusedPosterBackdropTrailerPlaybackTarget = s.focusedPosterBackdropTrailerPlaybackTarget,
                         posterCardWidthDp = s.posterCardWidthDp,
@@ -713,6 +723,8 @@ class FolderDetailViewModel @Inject constructor(
                     focusedPosterBackdropExpandEnabled = s.focusedPosterBackdropExpandEnabled,
                     focusedPosterBackdropExpandDelaySeconds = s.focusedPosterBackdropExpandDelaySeconds,
                     focusedPosterBackdropTrailerEnabled = s.focusedPosterBackdropTrailerEnabled,
+                    rowStyleTrailersEnabled = s.rowStyleTrailersEnabled,
+                    trailerDelaySeconds = s.trailerDelaySeconds,
                     focusedPosterBackdropTrailerMuted = s.focusedPosterBackdropTrailerMuted,
                     focusedPosterBackdropTrailerPlaybackTarget = s.focusedPosterBackdropTrailerPlaybackTarget,
                     posterCardWidthDp = s.posterCardWidthDp,
@@ -1504,7 +1516,9 @@ class FolderDetailViewModel @Inject constructor(
                                     logo = meta.logo?.takeIf { it.isNotBlank() } ?: merged.logo,
                                     genres = meta.genres.takeIf { it.isNotEmpty() } ?: merged.genres,
                                     imdbRating = meta.imdbRating ?: merged.imdbRating,
-                                    releaseInfo = meta.releaseInfo?.takeIf { it.isNotBlank() } ?: merged.releaseInfo
+                                    releaseInfo = meta.releaseInfo?.takeIf { it.isNotBlank() } ?: merged.releaseInfo,
+                                    trailerYtIds = meta.trailerYtIds.takeIf { it.isNotEmpty() } ?: merged.trailerYtIds,
+                                    trailerUrls = meta.trailerUrls.takeIf { it.isNotEmpty() } ?: merged.trailerUrls
                                 )
                             }
                         }
@@ -1519,6 +1533,26 @@ class FolderDetailViewModel @Inject constructor(
                         }
                     }
                 }
+            }
+
+            // External meta may bring the addon's trailers the catalog lacked. If the
+            // focused item found none yet, look again now, as the home screen does.
+            val itemWithTrailers = findItemById(item.id)
+            if (itemWithTrailers != null &&
+                (itemWithTrailers.trailerUrls.isNotEmpty() || itemWithTrailers.trailerYtIds.isNotEmpty()) &&
+                item.trailerUrls.isEmpty() && item.trailerYtIds.isEmpty() &&
+                !_trailerPreviewUrls.value.containsKey(item.id) &&
+                activeTrailerPreviewItemId == item.id
+            ) {
+                trailerPreviewNegativeCache.remove(item.id)
+                trailerPreviewLoadingIds.remove(item.id)
+                trailerPreviewRequestVersion++
+                requestTrailerPreview(
+                    itemId = itemWithTrailers.id,
+                    title = itemWithTrailers.name,
+                    releaseInfo = itemWithTrailers.releaseInfo,
+                    apiType = itemWithTrailers.apiType
+                )
             }
 
             // Sync enriched tabs into followLayoutHomeState for FOLLOW_LAYOUT mode.
@@ -1536,14 +1570,25 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
+    private fun findItemById(itemId: String): MetaPreview? =
+        _uiState.value.tabs.firstNotNullOfOrNull { tab ->
+            tab.catalogRow?.items?.firstOrNull { it.id == itemId }
+        }
+
     fun requestTrailerPreview(
         itemId: String,
         title: String,
         releaseInfo: String?,
         apiType: String,
-        fallbackYtId: String? = null
+        fallbackYtId: String? = null,
+        fallbackUrl: String? = null
     ) {
         if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
+        // The Modern layout only passes the item id: take the addon's trailers
+        // from the item itself, as the home screen does.
+        val folderItem = if (fallbackYtId == null || fallbackUrl == null) findItemById(itemId) else null
+        val resolvedFallbackYtId = fallbackYtId ?: folderItem?.trailerYtIds?.firstOrNull()
+        val resolvedFallbackUrl = fallbackUrl ?: folderItem?.trailerUrls?.firstOrNull()
         if (activeTrailerPreviewItemId != itemId) {
             activeTrailerPreviewItemId = itemId
             trailerPreviewRequestVersion++
@@ -1574,16 +1619,19 @@ class FolderDetailViewModel @Inject constructor(
                     activeTrailerPreviewItemId == itemId && trailerPreviewRequestVersion == requestVersion
                 if (!isLatestFocusedItem) return@launch
 
-                // Prefer the localized YT id provided by the caller (typically TMDB
-                // enrichment trailers in the user locale) when the direct TMDB videos
-                // lookup didn't find anything for this language and we'd otherwise
-                // fall through to TMDB's en-US fallback.
-                val resolvedSource = if (trailerSource?.videoUrl.isNullOrBlank() && !fallbackYtId.isNullOrBlank()) {
-                    trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
-                        youtubeUrl = "https://www.youtube.com/watch?v=$fallbackYtId",
-                        title = title,
-                        year = extractYear(releaseInfo)
-                    )
+                // When the direct TMDB videos lookup finds nothing, fall back to the
+                // item's own trailers: an addon trailer stream plays its url directly,
+                // otherwise the YT id (addon trailers or localized TMDB enrichment).
+                val resolvedSource = if (trailerSource?.videoUrl.isNullOrBlank()) {
+                    resolvedFallbackUrl?.let { url ->
+                        TrailerPlaybackSource(videoUrl = url)
+                    } ?: resolvedFallbackYtId?.let { ytId ->
+                        trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
+                            youtubeUrl = "https://www.youtube.com/watch?v=$ytId",
+                            title = title,
+                            year = extractYear(releaseInfo)
+                        )
+                    }
                 } else {
                     trailerSource
                 }

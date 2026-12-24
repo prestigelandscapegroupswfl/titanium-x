@@ -375,6 +375,11 @@
     <string name="appearance_startup_splash_subtitle">Profil seçildikten sonra logoyu ve yükleme göstergesini göster</string>
     <string name="appearance_settings_style">Ayarlar Stili</string>
     <string name="appearance_settings_style_subtitle">Ayar ekranlarının nasıl görüneceğini seç</string>
+    <string name="appearance_glass_tone">Pencere Camı</string>
+    <string name="appearance_glass_tone_subtitle">Pencerelerin ve yan menünün koyuluğu ve saydamlığı</string>
+    <string name="glass_tone_dark">Koyu</string>
+    <string name="glass_tone_medium">Orta</string>
+    <string name="glass_tone_light">Soluk</string>
     <string name="appearance_launcher_artwork">Başlatıcı Görseli</string>
     <string name="appearance_launcher_artwork_subtitle">Nuvio\'nun TV ana ekranında nasıl görüneceğini seçin</string>
     <string name="ambient_mode_title">Ortam Modu</string>
@@ -3494,7 +3499,6 @@
 
     <!-- Supporters / contributors / sponsors errors -->
     <string name="contributor_role_translator">Çevirmen</string>
-    <string name="contributor_role_maintainer">Geliştirici</string>
     <string name="supporters_error_load">Destekleyenler yüklenemedi.</string>
     <string name="contributors_error_load">Katkıda bulunanlar yüklenemedi.</string>
     <string name="sponsors_error_load">Sponsorlar yüklenemedi.</string>
@@ -3707,6 +3711,11 @@
     <string name="row_size_small">Küçük</string>
     <string name="row_size_medium">Orta</string>
     <string name="row_size_large">Büyük</string>
+    <string name="rank_format_title">Numara Biçimi</string>
+    <string name="rank_format_classic">Klasik</string>
+    <string name="rank_format_wide">Geniş</string>
+    <string name="rank_format_outline">Kontur</string>
+    <string name="rank_format_corner">Köşe</string>
     <string name="cw_episodes_left">%1$d bölüm kaldı</string>
     <string name="cw_episode_left_one">Son bölüm</string>
     <string name="cw_episodes_count">%1$d bölüm</string>
@@ -3814,4 +3823,6 @@
     <string name="playback_info_panel_detailed_desc">Ayrıca codec, HDR, fps, bit hızı, ses ve boyut</string>
     <string name="player_info_restart">Baştan Başla</string>
     <string name="player_info_next_episode">Sonraki Bölüm</string>
+    <string name="layout_row_style_trailers">Vitrin ve Genişleyen Satırlarda Fragman</string>
+    <string name="layout_row_style_trailers_sub">Vitrin Posteri ve Genişleyen Poster satırlarında fragmanı kartın içinde oynat. Kapalıyken afişler yine genişler.</string>
 </resources>

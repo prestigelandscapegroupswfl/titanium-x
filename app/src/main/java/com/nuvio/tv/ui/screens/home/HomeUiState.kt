@@ -48,6 +48,8 @@ data class HomeUiState(
     /** "Trailer Delay" setting: expanding-poster rows start the trailer after this long. */
     val trailerDelaySeconds: Int = 7,
     val focusedPosterBackdropTrailerEnabled: Boolean = false,
+    /** Spotlight and expanding-poster rows play trailers in their cards. */
+    val rowStyleTrailersEnabled: Boolean = true,
     val focusedPosterBackdropTrailerMuted: Boolean = true,
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =
         FocusedPosterTrailerPlaybackTarget.HERO_MEDIA,

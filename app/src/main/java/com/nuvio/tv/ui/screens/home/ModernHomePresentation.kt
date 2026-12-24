@@ -146,6 +146,7 @@ internal fun buildModernHomePresentation(
                     val rowStyle = input.rowStyles[rowKey]
                     val rowLandscape = rowStyle?.isLandscape ?: input.useLandscapePosters
                     val rowDecoration = rowStyle?.decoration ?: autoCatalogRowDecoration(row.catalogName)
+                    val rowRankFormat = rowStyle?.rankFormat ?: com.nuvio.tv.domain.model.RankFormat.CLASSIC
                     val cached = cache.catalogRows[rowKey]
                     val currentLocaleTag = LocaleCache.localeTag
                     val canReuseMappedRow =
@@ -153,6 +154,7 @@ internal fun buildModernHomePresentation(
                             cached.source == row &&
                             cached.useLandscapePosters == rowLandscape &&
                             cached.decoration == rowDecoration &&
+                            cached.mappedRow.rankFormat == rowRankFormat &&
                             cached.showCatalogTypeSuffix == input.showCatalogTypeSuffix &&
                             cached.showImdbRatings == input.showImdbRatings &&
                             cached.localeTag == currentLocaleTag
@@ -184,6 +186,7 @@ internal fun buildModernHomePresentation(
                             isLoading = row.isLoading,
                             useLandscapePosters = rowLandscape,
                             decoration = rowDecoration,
+                            rankFormat = rowRankFormat,
                             showAllCard = row.items.size >= MODERN_ROW_ITEM_LIMIT &&
                                 (row.items.size > MODERN_ROW_ITEM_LIMIT || row.hasMore),
                             // Timeline rows run by release date, oldest first; titles with no
@@ -277,6 +280,7 @@ internal fun buildModernHomePresentation(
                             title = collection.title,
                             globalRowIndex = index,
                             decoration = collectionStyle?.decoration ?: com.nuvio.tv.domain.model.HomeRowDecoration.NONE,
+                            rankFormat = collectionStyle?.rankFormat ?: com.nuvio.tv.domain.model.RankFormat.CLASSIC,
                             items = collection.folders.map { folder ->
                                 val occurrence = occurrenceCounts.getOrDefault(folder.id, 0)
                                 occurrenceCounts[folder.id] = occurrence + 1

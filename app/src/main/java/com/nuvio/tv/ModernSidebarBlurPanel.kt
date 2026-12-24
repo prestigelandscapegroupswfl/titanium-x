@@ -62,6 +62,10 @@ import com.nuvio.tv.ui.theme.NuvioComponents
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.theme.NuvioStrokes
+import com.nuvio.tv.ui.components.glass.GlassShape
+import com.nuvio.tv.ui.components.glass.GlassTones
+import com.nuvio.tv.ui.components.glass.blurredGlassBrush
+import com.nuvio.tv.ui.components.glass.overlayGlassBrush
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -114,21 +118,13 @@ internal fun ModernSidebarBlurPanel(
         Modifier
     }
     val accent = NuvioTheme.colors.Secondary
-    // Nuvio Legacy's menu: a small floating glass card, rows see-through, the page behind
-    // still readable around it. Without real blur (Android 11 and older) it is a little
-    // denser so the labels stay legible over the hero text.
+    // Nuvio Legacy's menu: a small floating card, in the same glass as the app's windows.
     val realBlur = blurEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-    val panelBackgroundBrush = remember(realBlur, accent) {
-        val base = Color(0xFF25272E)
-        val alpha = if (realBlur) 0.58f else 0.80f
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.lerp(base, accent, 0.06f).copy(alpha = alpha),
-                base.copy(alpha = alpha)
-            )
-        )
+    val glassTone = GlassTones.current
+    val panelBackgroundBrush = remember(realBlur, accent, glassTone) {
+        if (realBlur) blurredGlassBrush(glassTone, accent) else overlayGlassBrush(glassTone, accent)
     }
-    val shape = RoundedCornerShape(22.dp)
+    val shape = GlassShape
     val hasProfile = showProfileSelector && activeProfileName.isNotEmpty()
 
     Box(modifier = Modifier.fillMaxHeight()) {

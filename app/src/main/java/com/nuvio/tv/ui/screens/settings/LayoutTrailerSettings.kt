@@ -21,8 +21,13 @@ internal fun LayoutTrailersSection(
         uiState.selectedLayout != HomeLayout.GRID &&
         (uiState.focusedPosterBackdropExpandEnabled || isModernLandscape)
 
-    if (showAutoplayRow) {
+    // Spotlight and expanding-poster rows exist only on the modern layout.
+    val showRowStyleTrailers = AppFeaturePolicy.inAppTrailerPlaybackEnabled && isModern
+
+    if (showAutoplayRow || showRowStyleTrailers) {
         SettingsSectionLabel(text = stringResource(R.string.layout_trailers_group_home))
+    }
+    if (showAutoplayRow) {
         SettingsToggleRow(
             title = stringResource(
                 if (isModern) R.string.layout_autoplay_trailer else R.string.layout_autoplay_trailer_expanded
@@ -68,6 +73,17 @@ internal fun LayoutTrailersSection(
                 )
             }
         }
+    }
+
+    if (showRowStyleTrailers) {
+        SettingsToggleRow(
+            title = stringResource(R.string.layout_row_style_trailers),
+            subtitle = stringResource(R.string.layout_row_style_trailers_sub),
+            checked = uiState.rowStyleTrailersEnabled,
+            onToggle = {
+                onEvent(LayoutSettingsEvent.SetRowStyleTrailersEnabled(!uiState.rowStyleTrailersEnabled))
+            }
+        )
     }
 
     SettingsSectionLabel(text = stringResource(R.string.layout_section_detail))

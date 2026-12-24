@@ -54,6 +54,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.nuvio.tv.domain.model.GlassTone
 import com.nuvio.tv.ui.theme.LocalNuvioColors
 import com.nuvio.tv.ui.theme.LocalNuvioExtendedColors
 import com.nuvio.tv.ui.theme.LocalNuvioFocusRingStyle
@@ -73,18 +74,40 @@ internal val GlassShape = RoundedCornerShape(20.dp)
 internal val GlassPanelInset = 16.dp
 internal val OverlayGlass = Color(0xFF16171B)
 
-/** The dark glass of the poster's long-press window, shared by every window of the app. */
+/** The glass picked in Settings > Appearance > Settings style. Mirrored here by MainActivity. */
+internal object GlassTones {
+    var current by mutableStateOf(GlassTone.DARK)
+}
+
+/** The lighter grey of the two see-through tones. */
+private val OverlayGlassGrey = Color(0xFF25272E)
+
+private fun glassBrush(base: Color, accent: Color, tint: Float, top: Float, bottom: Float): Brush =
+    Brush.verticalGradient(
+        listOf(
+            androidx.compose.ui.graphics.lerp(base, accent, tint).copy(alpha = top),
+            base.copy(alpha = bottom)
+        )
+    )
+
+/** Fill of a window in the picked tone, with a hint of the accent at the top. */
+internal fun overlayGlassBrush(tone: GlassTone, accent: Color): Brush = when (tone) {
+    GlassTone.DARK -> glassBrush(OverlayGlass, accent, 0.07f, 0.90f, 0.92f)
+    GlassTone.MEDIUM -> glassBrush(OverlayGlassGrey, accent, 0.06f, 0.80f, 0.80f)
+    GlassTone.LIGHT -> glassBrush(OverlayGlassGrey, accent, 0.06f, 0.74f, 0.74f)
+}
+
+/** The same tones over real blur (side menu, Android 12 and newer): thinner, or the blur would not show. */
+internal fun blurredGlassBrush(tone: GlassTone, accent: Color): Brush = when (tone) {
+    GlassTone.DARK -> glassBrush(OverlayGlass, accent, 0.07f, 0.72f, 0.72f)
+    GlassTone.MEDIUM -> glassBrush(OverlayGlassGrey, accent, 0.06f, 0.58f, 0.58f)
+    GlassTone.LIGHT -> glassBrush(OverlayGlassGrey, accent, 0.06f, 0.48f, 0.48f)
+}
+
+/** The glass of the poster's long-press window, shared by every window of the app. */
 internal fun Modifier.overlayGlass(shape: RoundedCornerShape, accent: Color): Modifier = this
     .clip(shape)
-    .background(
-        Brush.verticalGradient(
-            listOf(
-                androidx.compose.ui.graphics.lerp(OverlayGlass, accent, 0.07f).copy(alpha = 0.90f),
-                OverlayGlass.copy(alpha = 0.92f)
-            )
-        ),
-        shape
-    )
+    .background(overlayGlassBrush(GlassTones.current, accent), shape)
     .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
 
 /**

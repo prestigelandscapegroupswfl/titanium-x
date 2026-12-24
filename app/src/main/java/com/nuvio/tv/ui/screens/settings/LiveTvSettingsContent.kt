@@ -244,7 +244,6 @@ private sealed interface LiveDialog {
     /** The PIN before playlist logins are shown or handed out; [then] runs once it's right. */
     data class LoginPin(val then: () -> Unit) : LiveDialog
     data object Reminders : LiveDialog
-    data object StartPage : LiveDialog
     data object NameEditor : LiveDialog
     data object PosterTest : LiveDialog
     data object ButtonTester : LiveDialog
@@ -328,13 +327,6 @@ private fun openGroupLabel(context: Context, group: OpenGroup): String = when (g
     OpenGroup.LAST -> context.getString(R.string.iptv_settings_open_group_last)
     OpenGroup.FAVORITES -> context.getString(R.string.iptv_settings_favorites)
     OpenGroup.DEFAULT -> context.getString(R.string.iptv_settings_open_group_default)
-}
-
-private fun openOnLabel(context: Context, page: String): String = when (page) {
-    "LIVE_TV" -> context.getString(R.string.iptv_settings_live_tv)
-    "ON_DEMAND" -> context.getString(R.string.iptv_settings_on_demand)
-    "SPORTS" -> context.getString(R.string.iptv_settings_sports)
-    else -> context.getString(R.string.nav_home)
 }
 
 internal fun updatedAtLabel(context: Context, updated: Long): String =
@@ -1843,18 +1835,6 @@ internal fun LiveTvSettingsContent(
                 }
                 close()
             }
-        )
-        LiveDialog.StartPage -> SettingsSingleChoiceDialog(
-            title = context.getString(R.string.iptv_settings_open_the_app_on),
-            // Live TV while it's in the menu; On Demand once something has been imported.
-            options = buildList {
-                add(SettingsPickerOption("HOME", context.getString(R.string.nav_home)))
-                if (s.showInSidebar) add(SettingsPickerOption("LIVE_TV", context.getString(R.string.iptv_settings_live_tv)))
-                add(SettingsPickerOption("SPORTS", context.getString(R.string.iptv_settings_sports)))
-            },
-            selectedValue = s.openOn,
-            onOptionSelected = { v -> update { it.copy(openOn = v) }; close() },
-            onDismiss = close
         )
         LiveDialog.Reminders -> ActionListDialog(
             title = if (user.reminders.isEmpty()) context.getString(R.string.iptv_settings_no_reminders) else context.getString(R.string.iptv_settings_reminders_select_to_remove),

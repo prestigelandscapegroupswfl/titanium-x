@@ -65,6 +65,7 @@ import com.nuvio.tv.ui.util.dpadVerticalFastScroll
 import com.nuvio.tv.ui.util.localizedContentType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +100,7 @@ import com.nuvio.tv.ui.screens.home.ClassicHomeContent
 import com.nuvio.tv.ui.screens.home.toClassicFocusArtwork
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import com.nuvio.tv.ui.screens.home.GridHomeContent
+import com.nuvio.tv.core.player.LocalBackgroundTrailerController
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 import com.nuvio.tv.ui.screens.home.HomeScreenFocusState
 import com.nuvio.tv.ui.screens.home.key
@@ -106,7 +108,10 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.screens.home.ModernHomeContent
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val FOLDER_LOADING_INDICATOR_DELAY_MS = 500L
 
 @OptIn(ExperimentalTvMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -122,15 +127,7 @@ fun FolderDetailScreen(
     val folder = uiState.folder
 
     if (uiState.isLoading) {
-        // Usually over in a blink: the spinner waits, so it does not flash before the page.
-        var showSpinner by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(600)
-            showSpinner = true
-        }
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (showSpinner) LoadingIndicator()
-        }
+        FolderLoadingIndicator()
         return
     }
 
@@ -139,6 +136,21 @@ fun FolderDetailScreen(
             Text(stringResource(R.string.folder_detail_not_found), color = NuvioTheme.colors.TextSecondary)
         }
         return
+    }
+
+    val homeState = uiState.followLayoutHomeState
+    val isContentReady = uiState.viewMode != FolderViewMode.FOLLOW_LAYOUT ||
+        (homeState != null && !(homeState.isLoading && homeState.catalogRows.isEmpty()))
+    if (isContentReady) {
+        val backgroundColor = NuvioTheme.colors.Background
+        val backgroundTrailerController = LocalBackgroundTrailerController.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    if (backgroundTrailerController?.activeRequest == null) drawRect(backgroundColor)
+                }
+        )
     }
 
     val isItemWatched: (MetaPreview) -> Boolean = remember(uiState.movieWatchedStatus) {
@@ -286,18 +298,32 @@ fun FolderDetailScreen(
                 rowSizeScope.launch {
                     val rowSizes = com.nuvio.tv.core.layout.RowSizes
                     // The style being left keeps its size for the next time it is picked.
-                    if (oldStyle != null && oldStyle != style) {
-                        rowSizes.saveForStyle(sizeKey, oldStyle.name, rowSizes.of(sizeKey))
+                    if (oldStyle != null && oldStyle.listed != style?.listed) {
+                        rowSizes.saveForStyle(sizeKey, oldStyle.listed.name, rowSizes.of(sizeKey))
                     }
                     if (size != null) {
                         rowSizes.save(sizeKey, size)
-                        if (style != null) rowSizes.saveForStyle(sizeKey, style.name, size)
+                        if (style != null) rowSizes.saveForStyle(sizeKey, style.listed.name, size)
                     }
                 }
                 rowStyleDialogKey = null
             },
             onDismiss = { rowStyleDialogKey = null }
         )
+    }
+}
+
+@Composable
+private fun FolderLoadingIndicator() {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(FOLDER_LOADING_INDICATOR_DELAY_MS)
+        visible = true
+    }
+    if (visible) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LoadingIndicator()
+        }
     }
 }
 
@@ -444,9 +470,7 @@ private fun TabbedGridContent(
             )
         }
         currentTab.isLoading -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator()
-            }
+            FolderLoadingIndicator()
         }
         currentTab.error != null -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1083,9 +1107,7 @@ private fun FollowLayoutContent(
     val homeState = uiState.followLayoutHomeState
 
     if (homeState == null || (homeState.isLoading && homeState.catalogRows.isEmpty())) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            LoadingIndicator()
-        }
+        FolderLoadingIndicator()
         return
     }
 

@@ -9,6 +9,7 @@ import com.nuvio.tv.domain.model.AppIconOption
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CosmeticEntitlements
 import com.nuvio.tv.domain.model.CustomThemeColors
+import com.nuvio.tv.domain.model.GlassTone
 import com.nuvio.tv.domain.model.SettingsUiStyle
 import com.nuvio.tv.domain.model.availableAppThemes
 import com.nuvio.tv.domain.model.resolveAppTheme
@@ -39,6 +40,7 @@ data class ThemeSettingsUiState(
     val amoledSurfacesMode: Boolean = false,
     val settingsUiStyle: SettingsUiStyle = SettingsUiStyle.CLASSIC,
     val availableSettingsUiStyles: List<SettingsUiStyle> = SettingsUiStyle.entries.toList(),
+    val glassTone: GlassTone = GlassTone.DARK,
     /** "Vurgu rengi" theme: take the accent from a coloured logo first, else from the poster. */
     val accentLogoFirst: Boolean = true,
     val showClockEnabled: Boolean = true,
@@ -53,6 +55,7 @@ sealed class ThemeSettingsEvent {
     data class ToggleAmoledMode(val enabled: Boolean) : ThemeSettingsEvent()
     data class ToggleAmoledSurfacesMode(val enabled: Boolean) : ThemeSettingsEvent()
     data class SelectSettingsUiStyle(val style: SettingsUiStyle) : ThemeSettingsEvent()
+    data class SelectGlassTone(val tone: GlassTone) : ThemeSettingsEvent()
     data object DismissAppIconFailure : ThemeSettingsEvent()
     data class SetAccentLogoFirst(val enabled: Boolean) : ThemeSettingsEvent()
     data class SetShowClockEnabled(val enabled: Boolean) : ThemeSettingsEvent()
@@ -156,6 +159,11 @@ class ThemeSettingsViewModel @Inject constructor(
                 }
         }
         viewModelScope.launch {
+            themeDataStore.glassTone
+                .distinctUntilChanged()
+                .collectLatest { tone -> _uiState.update { it.copy(glassTone = tone) } }
+        }
+        viewModelScope.launch {
             themeDataStore.settingsUiStyle
                 .distinctUntilChanged()
                 .collectLatest { style ->
@@ -179,6 +187,7 @@ class ThemeSettingsViewModel @Inject constructor(
             is ThemeSettingsEvent.ToggleAmoledMode -> setAmoledMode(event.enabled)
             is ThemeSettingsEvent.ToggleAmoledSurfacesMode -> setAmoledSurfacesMode(event.enabled)
             is ThemeSettingsEvent.SelectSettingsUiStyle -> selectSettingsUiStyle(event.style)
+            is ThemeSettingsEvent.SelectGlassTone -> viewModelScope.launch { themeDataStore.setGlassTone(event.tone) }
             ThemeSettingsEvent.DismissAppIconFailure -> appIconManager.clearFailure()
             is ThemeSettingsEvent.SetAccentLogoFirst -> viewModelScope.launch {
                 layoutPreferenceDataStore.setAccentLogoFirst(event.enabled)

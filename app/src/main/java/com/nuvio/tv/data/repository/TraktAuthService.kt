@@ -118,7 +118,7 @@ class TraktAuthService @Inject constructor(
     }
 
     fun hasRequiredCredentials(): Boolean {
-        return BuildConfig.TRAKT_CLIENT_ID.isNotBlank() && BuildConfig.TRAKT_CLIENT_SECRET.isNotBlank()
+        return BuildConfig.TRAKT_CLIENT_ID.isNotBlank()
     }
 
     suspend fun getCurrentAuthState(): TraktAuthState = traktAuthDataStore.getCurrentState()
@@ -213,7 +213,7 @@ class TraktAuthService @Inject constructor(
                 TraktDeviceTokenRequestDto(
                     code = deviceCode,
                     clientId = BuildConfig.TRAKT_CLIENT_ID,
-                    clientSecret = BuildConfig.TRAKT_CLIENT_SECRET
+                    clientSecret = BuildConfig.TRAKT_CLIENT_SECRET.ifBlank { null }
                 )
             )
         } catch (e: IOException) {
@@ -276,7 +276,7 @@ class TraktAuthService @Inject constructor(
                     TraktRefreshTokenRequestDto(
                         refreshToken = refreshToken,
                         clientId = BuildConfig.TRAKT_CLIENT_ID,
-                        clientSecret = BuildConfig.TRAKT_CLIENT_SECRET,
+                        clientSecret = BuildConfig.TRAKT_CLIENT_SECRET.ifBlank { null },
                         redirectUri = traktRedirectUri()
                     )
                 )
@@ -314,7 +314,7 @@ class TraktAuthService @Inject constructor(
                         TraktRevokeRequestDto(
                             token = accessToken,
                             clientId = BuildConfig.TRAKT_CLIENT_ID,
-                            clientSecret = BuildConfig.TRAKT_CLIENT_SECRET
+                            clientSecret = BuildConfig.TRAKT_CLIENT_SECRET.ifBlank { null }
                         )
                     )
                 }
@@ -338,6 +338,11 @@ class TraktAuthService @Inject constructor(
     }
 
     suspend fun <T> executeAuthorizedRequest(
+        call: suspend (authorizationHeader: String) -> Response<T>
+    ): Response<T>? = executeAuthorizedRequest(retryRateLimit = true, call = call)
+
+    internal suspend fun <T> executeAuthorizedRequest(
+        retryRateLimit: Boolean,
         call: suspend (authorizationHeader: String) -> Response<T>
     ): Response<T>? {
         if (isCircuitOpen()) {
@@ -401,7 +406,7 @@ class TraktAuthService @Inject constructor(
                 return response
             }
 
-            if (code == 429 && !retriedRateLimit) {
+            if (retryRateLimit && code == 429 && !retriedRateLimit) {
                 val waitSeconds = delayForRetryAfter(response = response, fallbackSeconds = 2L, maxSeconds = 60L)
                 trace("authorized request: 429 for ${responseTarget(response)}, retrying in ${waitSeconds}s")
                 retriedRateLimit = true

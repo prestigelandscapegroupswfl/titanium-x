@@ -138,6 +138,8 @@ data class HeroCarouselRow(
     val useLandscapePosters: Boolean? = null,
     /** Rank numbers (Top 25) or a timeline drawn around this row's cards. */
     val decoration: com.nuvio.tv.domain.model.HomeRowDecoration = com.nuvio.tv.domain.model.HomeRowDecoration.NONE,
+    /** How a ranking row draws its numbers. */
+    val rankFormat: com.nuvio.tv.domain.model.RankFormat = com.nuvio.tv.domain.model.RankFormat.CLASSIC,
     /** The row is cut at [MODERN_ROW_ITEM_LIMIT] and ends with a "Show all" card that opens the catalog in full. */
     val showAllCard: Boolean = false
 )

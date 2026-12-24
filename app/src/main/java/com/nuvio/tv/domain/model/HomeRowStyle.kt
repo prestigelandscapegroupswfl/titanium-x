@@ -15,12 +15,28 @@ enum class HomeRowDecoration {
     SPOTLIGHT
 }
 
+/** How a ranking row draws its numbers. */
+enum class RankFormat {
+    /** Big solid numbers at the foot of the cards. */
+    CLASSIC,
+    /** Wide numbers beside the middle of the cards; the focused one slides out and lights up. */
+    WIDE,
+    /** Outlined numbers as tall as the cards, partly under them. */
+    OUTLINE,
+    /** Small numbers in a corner of the posters. */
+    CORNER
+}
+
 /**
  * Card style a single Modern home row can be set to from the poster long-press menu.
  * Rows without a choice follow the global landscape poster setting.
  * Names are stored in preferences: never rename an entry.
  */
-enum class HomeRowStyle(val isLandscape: Boolean, val decoration: HomeRowDecoration) {
+enum class HomeRowStyle(
+    val isLandscape: Boolean,
+    val decoration: HomeRowDecoration,
+    val rankFormat: RankFormat = RankFormat.CLASSIC
+) {
     PORTRAIT(isLandscape = false, decoration = HomeRowDecoration.NONE),
     LANDSCAPE(isLandscape = true, decoration = HomeRowDecoration.NONE),
     TOP10_PORTRAIT(isLandscape = false, decoration = HomeRowDecoration.RANK),
@@ -29,7 +45,27 @@ enum class HomeRowStyle(val isLandscape: Boolean, val decoration: HomeRowDecorat
     TIMELINE_LANDSCAPE(isLandscape = true, decoration = HomeRowDecoration.TIMELINE),
     TITLED_STRIP(isLandscape = true, decoration = HomeRowDecoration.STRIP),
     EXPANDING_POSTER(isLandscape = false, decoration = HomeRowDecoration.EXPAND),
-    SPOTLIGHT_POSTER(isLandscape = true, decoration = HomeRowDecoration.SPOTLIGHT);
+    SPOTLIGHT_POSTER(isLandscape = true, decoration = HomeRowDecoration.SPOTLIGHT),
+    TOP10_PORTRAIT_WIDE(isLandscape = false, decoration = HomeRowDecoration.RANK, rankFormat = RankFormat.WIDE),
+    TOP10_LANDSCAPE_WIDE(isLandscape = true, decoration = HomeRowDecoration.RANK, rankFormat = RankFormat.WIDE),
+    TOP10_PORTRAIT_OUTLINE(isLandscape = false, decoration = HomeRowDecoration.RANK, rankFormat = RankFormat.OUTLINE),
+    TOP10_LANDSCAPE_OUTLINE(isLandscape = true, decoration = HomeRowDecoration.RANK, rankFormat = RankFormat.OUTLINE),
+    TOP10_PORTRAIT_CORNER(isLandscape = false, decoration = HomeRowDecoration.RANK, rankFormat = RankFormat.CORNER),
+    TOP10_LANDSCAPE_CORNER(isLandscape = true, decoration = HomeRowDecoration.RANK, rankFormat = RankFormat.CORNER);
+
+    /** The style as listed in the menu, whatever its number format. */
+    val listed: HomeRowStyle
+        get() = withRankFormat(RankFormat.CLASSIC)
+
+    /** This ranking style with its numbers in [format]; other styles stay as they are. */
+    fun withRankFormat(format: RankFormat): HomeRowStyle =
+        if (decoration != HomeRowDecoration.RANK) {
+            this
+        } else {
+            entries.first {
+                it.decoration == decoration && it.isLandscape == isLandscape && it.rankFormat == format
+            }
+        }
 
     companion object {
         fun fromName(name: String?): HomeRowStyle? = entries.firstOrNull { it.name == name }

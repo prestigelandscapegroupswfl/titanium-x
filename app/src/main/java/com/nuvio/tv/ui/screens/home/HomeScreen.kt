@@ -546,12 +546,12 @@ fun HomeScreen(
                 rowSizeScope.launch {
                     val rowSizes = com.nuvio.tv.core.layout.RowSizes
                     // The style being left keeps its size for the next time it is picked.
-                    if (oldStyle != null && oldStyle != style) {
-                        rowSizes.saveForStyle(styleRowKey, oldStyle.name, rowSizes.of(styleRowKey))
+                    if (oldStyle != null && oldStyle.listed != style?.listed) {
+                        rowSizes.saveForStyle(styleRowKey, oldStyle.listed.name, rowSizes.of(styleRowKey))
                     }
                     if (size != null) {
                         rowSizes.save(styleRowKey, size)
-                        if (style != null) rowSizes.saveForStyle(styleRowKey, style.name, size)
+                        if (style != null) rowSizes.saveForStyle(styleRowKey, style.listed.name, size)
                     }
                 }
                 rowStyleDialogKey = null
@@ -774,6 +774,8 @@ private fun ModernHomeRoute(
         uiState.focusedPosterBackdropTrailerEnabled,
         uiState.focusedPosterBackdropExpandEnabled,
         uiState.focusedPosterBackdropExpandDelaySeconds,
+        uiState.rowStyleTrailersEnabled,
+        uiState.trailerDelaySeconds,
         uiState.focusedPosterBackdropTrailerMuted,
         uiState.heroSectionEnabled,
         uiState.homeImdbRatingsVisibility,
@@ -804,6 +806,8 @@ private fun ModernHomeRoute(
             focusedPosterBackdropTrailerEnabled = uiState.focusedPosterBackdropTrailerEnabled,
             focusedPosterBackdropExpandEnabled = uiState.focusedPosterBackdropExpandEnabled,
             focusedPosterBackdropExpandDelaySeconds = uiState.focusedPosterBackdropExpandDelaySeconds,
+            rowStyleTrailersEnabled = uiState.rowStyleTrailersEnabled,
+            trailerDelaySeconds = uiState.trailerDelaySeconds,
             focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
             heroSectionEnabled = uiState.heroSectionEnabled,
             homeImdbRatingsVisibility = uiState.homeImdbRatingsVisibility,

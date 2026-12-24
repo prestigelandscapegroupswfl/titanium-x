@@ -390,6 +390,11 @@
     <string name="appearance_startup_splash_subtitle">Show logo and loading indicator after selecting a profile</string>
     <string name="appearance_settings_style">Settings Style</string>
     <string name="appearance_settings_style_subtitle">Choose how the settings screens are presented</string>
+    <string name="appearance_glass_tone">Window Glass</string>
+    <string name="appearance_glass_tone_subtitle">How dark and see-through windows and the side menu are</string>
+    <string name="glass_tone_dark">Dark</string>
+    <string name="glass_tone_medium">Medium</string>
+    <string name="glass_tone_light">Light</string>
     <string name="appearance_launcher_artwork">Launcher Artwork</string>
     <string name="appearance_launcher_artwork_subtitle">Choose how Nuvio appears on your TV home screen</string>
     <string name="ambient_mode_title">Ambient Mode</string>
@@ -470,7 +475,7 @@
     <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="licenses_attributions_tmdb_body">Nuvio uses the TMDB API for movie and TV metadata, artwork, trailers, cast, production details, collections, and recommendations. This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="licenses_attributions_trakt_title">Trakt</string>
-    <string name="licenses_attributions_trakt_body">Nuvio connects to Trakt for account authentication, watched history, progress sync, library data, ratings, lists, and comments. Nuvio is not affiliated with or endorsed by Trakt.</string>
+    <string name="licenses_attributions_trakt_body">Nuvio connects to Trakt for account authentication, watched history, progress sync, library data, ratings, lists, and comments. Nuvio Alpha uses Trakt but is not endorsed or certified by Trakt.</string>
     <string name="licenses_attributions_simkl_title">Simkl</string>
     <string name="licenses_attributions_simkl_body">Nuvio connects to Simkl for account authentication, watchlists, watched history, playback progress, and scrobbling. Movie, TV, and anime tracking data is provided by Simkl. Nuvio is not affiliated with or endorsed by Simkl.</string>
     <string name="licenses_attributions_premiumize_title">Premiumize</string>
@@ -3310,7 +3315,6 @@
 
     <!-- Contributor role badges -->
     <string name="contributor_role_translator">Translator</string>
-    <string name="contributor_role_maintainer">Maintainer</string>
 
     <!-- Network / safe API errors -->
     <string name="network_error_empty_response_body">Empty response body</string>
@@ -3780,6 +3784,11 @@
     <string name="row_size_small">Small</string>
     <string name="row_size_medium">Medium</string>
     <string name="row_size_large">Large</string>
+    <string name="rank_format_title">Number Format</string>
+    <string name="rank_format_classic">Classic</string>
+    <string name="rank_format_wide">Wide</string>
+    <string name="rank_format_outline">Outline</string>
+    <string name="rank_format_corner">Corner</string>
     <string name="cw_episodes_left">%1$d episodes left</string>
     <string name="cw_episode_left_one">Last episode</string>
     <string name="cw_episodes_count">%1$d episodes</string>
@@ -3847,4 +3856,6 @@
     <string name="playback_info_panel_detailed_desc">Also codec, HDR, frame rate, bitrate, audio and size</string>
     <string name="player_info_restart">Start Over</string>
     <string name="player_info_next_episode">Next Episode</string>
+    <string name="layout_row_style_trailers">Trailers in Spotlight and Expanding Rows</string>
+    <string name="layout_row_style_trailers_sub">Play the trailer inside the card in Spotlight and Expanding poster rows. When off, cards still expand.</string>
 </resources>

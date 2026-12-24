@@ -618,7 +618,7 @@ data class LiveTvSettings(
     /** The page Nuvio opens on: HOME, LIVE_TV, ON_DEMAND, SEARCH, LIBRARY or DISCOVER. */
     val startPage: String = "",
     /**
-     * The page the app opens on: HOME, LIVE_TV, ON_DEMAND or SPORTS. A new setting (not
+     * The page the app opens on: a name from OpenOnPage. A new setting (not
      * [startPage], an older one that was taken out), so nobody starts somewhere they didn't pick.
      */
     val openOn: String = "HOME",

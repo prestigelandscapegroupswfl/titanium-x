@@ -180,8 +180,8 @@ fun ModernHomeContent(
                 trailerPlaybackTarget != FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD)
     val presentation = modernPresentation
     val carouselRows = presentation.rows
-    // Cards of "expanding poster" rows: they widen and play their trailer whatever the global
-    // focused-poster settings say.
+    // Cards of "expanding poster" rows: they widen whatever the global focused-poster
+    // settings say, and play their trailer unless rowStyleTrailersEnabled is off.
     val expandRowKeyByFocusKey = remember(carouselRows) {
         carouselRows.list
             .filter { it.decoration == com.nuvio.tv.domain.model.HomeRowDecoration.EXPAND }
@@ -448,6 +448,7 @@ fun ModernHomeContent(
             cardTrailerFocusKeys,
             trailerPlaybackTarget,
             uiState.focusedPosterBackdropExpandDelaySeconds,
+            uiState.trailerDelaySeconds,
             verticalRowListState.isScrollInProgress,
             // Re-run when the sidebar takes/returns focus so a pending expand cannot
             // complete while the user is on the Home button (#2815).
@@ -509,11 +510,13 @@ fun ModernHomeContent(
         LaunchedEffect(
             focusedCatalogSelection.value?.focusKey,
             effectiveAutoplayEnabled,
+            uiState.rowStyleTrailersEnabled,
             cardTrailerFocusKeys,
             verticalRowListState.isScrollInProgress
         ) {
-            val focusedInExpandRow = focusedCatalogSelection.value?.focusKey in cardTrailerFocusKeys
-            if (!effectiveAutoplayEnabled && !focusedInExpandRow) {
+            val focusedInCardTrailerRow = focusedCatalogSelection.value?.focusKey in cardTrailerFocusKeys
+            val trailerWanted = if (focusedInCardTrailerRow) uiState.rowStyleTrailersEnabled else effectiveAutoplayEnabled
+            if (!trailerWanted) {
                 lastRequestedTrailerFocusKey = null
                 return@LaunchedEffect
             }
@@ -1440,6 +1443,7 @@ fun ModernHomeContent(
                     focusedPosterBackdropTrailerMuted = uiState.focusedPosterBackdropTrailerMuted,
                     effectiveExpandEnabled = effectiveExpandEnabled,
                     effectiveAutoplayEnabled = effectiveAutoplayEnabled,
+                    rowStyleTrailersEnabled = uiState.rowStyleTrailersEnabled,
                     trailerPlaybackTarget = trailerPlaybackTarget,
                     expandedCatalogFocusKey = expandedCatalogFocusKey,
                     expandedTrailerPreviewUrl = stableExpandedTrailerPreviewUrl,

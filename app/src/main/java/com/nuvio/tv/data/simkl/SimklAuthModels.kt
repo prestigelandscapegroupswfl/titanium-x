@@ -23,7 +23,9 @@ data class SimklPinSession(
     val userCode: String,
     val verificationUri: String,
     val expiresAtEpochMs: Long,
-    val intervalSeconds: Int
+    val intervalSeconds: Int,
+    /** OAuth 2.0 device code the poll sends back; absent on sessions saved by the old PIN flow. */
+    val deviceCode: String? = null
 )
 
 data class SimklAuthState(

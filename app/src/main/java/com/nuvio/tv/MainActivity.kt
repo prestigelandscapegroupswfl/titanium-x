@@ -73,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,6 +200,7 @@ import com.nuvio.tv.ui.components.ProfileAvatarCircle
 import com.nuvio.tv.ui.components.RewatchPromptOverlay
 import com.nuvio.tv.ui.navigation.LocalNavViewModelStoreOwner
 import com.nuvio.tv.ui.navigation.NuvioNavHost
+import com.nuvio.tv.ui.navigation.OpenOnPage
 import com.nuvio.tv.ui.navigation.Screen
 import com.nuvio.tv.ui.navigation.rememberNavSessionViewModelStoreOwner
 import com.nuvio.tv.ui.screens.party.PartyEffects
@@ -233,10 +235,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 val LocalSidebarExpanded = compositionLocalOf { false }
 val LocalRootContentInset = compositionLocalOf { 0.dp }
@@ -474,6 +478,9 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
         // Canlı TV rehberine götürür; test betiği menüde tuşla gezmek zorunda kalmaz. Yalnızca live_tv kabul edilir.
         var launchRoute: String? = intent?.getStringExtra("nuvioRoute")
             ?.takeIf { isFreshLaunch && it == Screen.LiveTv.route }
+        // "Uygulamayı şurada aç" ayarı: yalnızca taze açılışta, içerik bağlantısı yokken ve bir kez uygulanır.
+        var applyOpenOn = isFreshLaunch && launchRoute == null && launchContentId == null &&
+            intent?.action != Intent.ACTION_VIEW && intent?.data == null
         if (isFreshLaunch && launchContentId == null && animationRes != 0 &&
             intent?.action != Intent.ACTION_VIEW && intent?.data == null
         ) {
@@ -751,6 +758,12 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
             }.collectAsState(initial = true)
             LaunchedEffect(lightModeEnabled, pageTransitionsEnabled, showClockEnabled) {
                 com.nuvio.tv.ui.theme.UiEffects.update(lightModeEnabled, pageTransitionsEnabled, showClockEnabled)
+            }
+            val glassTone by key(activeProfileId) {
+                themeDataStore.glassTone
+            }.collectAsState(initial = com.nuvio.tv.domain.model.GlassTone.DARK)
+            LaunchedEffect(glassTone) {
+                com.nuvio.tv.ui.components.glass.GlassTones.current = glassTone
             }
             val artworkChoices by key(activeProfileId) {
                 layoutPreferenceDataStore.artworkChoices
@@ -1336,6 +1349,30 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             launchRoute = null
                             navController.navigate(Screen.LiveTv.route) { launchSingleTop = true }
                         }
+                    }
+
+                    // Ayarda başka bir sayfa seçiliyse Ana sayfa gelince bir kez oraya geçilir.
+                    // Bu arada başka sayfaya gidilirse ya da o sayfa kapalıysa vazgeçilir.
+                    LaunchedEffect(currentRoute) {
+                        if (!applyOpenOn || currentRoute == null) return@LaunchedEffect
+                        if (currentRoute == Screen.Home.route) {
+                            val page = OpenOnPage.fromStored(liveTvPreferences.get().settings.first().openOn)
+                            val available = when (page) {
+                                OpenOnPage.HOME -> false
+                                // Listeler diskten okunana kadar Canlı TV kapalı görünür.
+                                OpenOnPage.LIVE_TV ->
+                                    withTimeoutOrNull(5_000L) { snapshotFlow { liveTvEnabled }.first { it } } == true
+                                else -> page in OpenOnPage.available(
+                                    discoverLocation = layoutPreferenceDataStore.discoverLocation.first(),
+                                    hideCalendar = layoutPreferenceDataStore.hideCalendar.first()
+                                )
+                            }
+                            applyOpenOn = false
+                            if (available) {
+                                navController.navigate(page.route) { launchSingleTop = true }
+                            }
+                        }
+                        applyOpenOn = false
                     }
 
                     LaunchedEffect(liveTvEnabled, currentRoute) {

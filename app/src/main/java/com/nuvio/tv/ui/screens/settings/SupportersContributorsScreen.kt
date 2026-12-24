@@ -86,9 +86,6 @@ import com.nuvio.tv.data.repository.SupporterMember
 import com.nuvio.tv.domain.model.MemberTier
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.nuvio.tv.core.util.firstGraphemeOrNull
 
@@ -108,6 +105,13 @@ fun SupportersContributorsScreen(
     val membershipBackFocusRequester = remember { FocusRequester() }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val checkoutLink = if (showMembershipQr && uiState.membership.overview?.subscriptionActive != true) {
+        viewModel.membershipLinks.collectAsStateWithLifecycle(initialValue = null).value
+    } else null
+    val hideMembershipQr = {
+        showMembershipQr = false
+        viewModel.refreshMembership()
+    }
     val tabFocusRequesters = remember {
         SupportersContributorsTab.entries.associateWith { FocusRequester() }
     }
@@ -120,7 +124,7 @@ fun SupportersContributorsScreen(
 
     BackHandler {
         when {
-            showMembershipQr -> showMembershipQr = false
+            showMembershipQr -> hideMembershipQr()
             uiState.selectedContributor != null -> {
                 pendingContributorRestoreKey = uiState.selectedContributor?.id
                 viewModel.dismissContributorDetails()
@@ -181,13 +185,13 @@ fun SupportersContributorsScreen(
         ) {
             SupporterMembershipPanel(
                 state = uiState.membership,
-                supportUrl = SUPPORT_URL,
+                checkoutLink = checkoutLink,
                 modifier = Modifier.weight(0.35f),
                 actionFocusRequester = membershipActionFocusRequester,
                 backFocusRequester = membershipBackFocusRequester,
                 showQr = showMembershipQr,
                 onShowQr = { showMembershipQr = true },
-                onHideQr = { showMembershipQr = false },
+                onHideQr = hideMembershipQr,
                 onRefresh = viewModel::refreshMembership
             )
 
@@ -682,7 +686,7 @@ private fun SupporterCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                formatSupporterDate(supporter.supporterSince)?.let { date ->
+                formatMembershipDate(supporter.supporterSince)?.let { date ->
                     Spacer(modifier = Modifier.height(NuvioTheme.spacing.xs))
                     Text(
                         text = stringResource(R.string.supporters_since, date),
@@ -818,7 +822,7 @@ private fun ContributorCard(
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
             PersonAvatar(
-                label = contributor.name,
+                label = contributor.login,
                 avatarUrl = contributor.avatarUrl,
                 modifier = Modifier.size(58.dp)
             )
@@ -829,13 +833,13 @@ private fun ContributorCard(
                     horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
                 ) {
                     Text(
-                        text = contributor.name,
+                        text = contributor.login,
                         style = MaterialTheme.typography.titleMedium,
                         color = NuvioTheme.colors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    contributorRoleLabel(contributor.githubLogin ?: contributor.name)?.let { role ->
+                    contributorRoleLabel(contributor.login)?.let { role ->
                         ContributorRoleBadge(role = role)
                     }
                 }
@@ -1106,7 +1110,7 @@ private fun SupporterDetailsDialog(
                 modifier = Modifier.size(72.dp)
             )
             Text(
-                text = formatSupporterDate(supporter.supporterSince)?.let { date ->
+                text = formatMembershipDate(supporter.supporterSince)?.let { date ->
                     stringResource(R.string.supporters_since, date)
                 } ?: stringResource(R.string.supporters_since_unknown),
                 style = MaterialTheme.typography.bodyMedium,
@@ -1157,8 +1161,7 @@ private fun ContributorDetailsDialog(
 ) {
     val context = LocalContext.current
     val primaryFocusRequester = remember { FocusRequester() }
-    val contributorSupportKey = contributor.githubLogin ?: contributor.name
-    val supportLink = contributorSupportLink(contributorSupportKey)
+    val supportLink = contributorSupportLink(contributor.login)
     var showSupportQr by remember(contributor.id) { mutableStateOf(false) }
     val supportQrBitmap = remember(supportLink?.kofiUrl) {
         supportLink?.kofiUrl?.let { url ->
@@ -1172,7 +1175,7 @@ private fun ContributorDetailsDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = contributor.name,
+        title = contributor.login,
         width = 560.dp,
         suppressFirstKeyUp = false
     ) {
@@ -1181,7 +1184,7 @@ private fun ContributorDetailsDialog(
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
         ) {
             PersonAvatar(
-                label = contributor.name,
+                label = contributor.login,
                 avatarUrl = contributor.avatarUrl,
                 modifier = Modifier.size(72.dp)
             )
@@ -1189,7 +1192,7 @@ private fun ContributorDetailsDialog(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
             ) {
-                contributorRoleLabel(contributorSupportKey)?.let { role ->
+                contributorRoleLabel(contributor.login)?.let { role ->
                     ContributorRoleBadge(role = role)
                 }
                 Text(
@@ -1289,7 +1292,6 @@ private fun ContributorDetailsDialog(
 @Composable
 private fun contributorRoleLabel(login: String): String? = when (login.lowercase(Locale.ROOT)) {
     "milicevicivan" -> stringResource(R.string.contributor_role_translator)
-    "tapframe" -> stringResource(R.string.contributor_role_maintainer)
     else -> null
 }
 
@@ -1322,13 +1324,3 @@ private fun supporterTierLabel(tier: MemberTier): String = stringResource(
         MemberTier.SUPPORTER_PLUS -> R.string.supporters_level_supporter_plus
     }
 )
-
-private fun formatSupporterDate(rawDate: String?): String? {
-    if (rawDate.isNullOrBlank()) return null
-    return runCatching {
-        val formatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
-        Instant.parse(rawDate)
-            .atZone(ZoneId.systemDefault())
-            .format(formatter)
-    }.getOrDefault(rawDate)
-}

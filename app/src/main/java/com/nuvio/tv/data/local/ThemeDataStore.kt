@@ -7,6 +7,7 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.domain.model.AppFont
 import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.domain.model.CustomThemeColors
+import com.nuvio.tv.domain.model.GlassTone
 import com.nuvio.tv.domain.model.SettingsUiStyle
 import com.nuvio.tv.domain.model.ThemeSelection
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,7 @@ class ThemeDataStore @Inject constructor(
     private val amoledModeKey = booleanPreferencesKey("amoled_mode")
     private val amoledSurfacesModeKey = booleanPreferencesKey("amoled_surfaces_mode")
     private val settingsUiStyleKey = stringPreferencesKey("settings_ui_style")
+    private val glassToneKey = stringPreferencesKey("glass_tone")
 
     val themeSelection: Flow<ThemeSelection> = profileManager.activeProfileId.flatMapLatest { pid ->
         factory.get(pid, FEATURE).data.map { prefs ->
@@ -88,6 +90,14 @@ class ThemeDataStore @Inject constructor(
                 SettingsUiStyle.CLASSIC
             }
         }
+    }
+
+    val glassTone: Flow<GlassTone> = profileManager.activeProfileId.flatMapLatest { pid ->
+        factory.get(pid, FEATURE).data.map { prefs -> GlassTone.fromStored(prefs[glassToneKey]) }
+    }
+
+    suspend fun setGlassTone(tone: GlassTone) {
+        store().edit { prefs -> prefs[glassToneKey] = tone.name }
     }
 
     suspend fun setTheme(theme: AppTheme) {

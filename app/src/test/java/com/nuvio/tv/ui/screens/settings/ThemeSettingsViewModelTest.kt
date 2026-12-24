@@ -38,6 +38,8 @@ class ThemeSettingsViewModelTest {
     private val store = mockk<ThemeDataStore> {
         every { themeSelection } returns selection
         every { selectedFont } returns flowOf(AppFont.INTER)
+        every { customFontId } returns flowOf(null)
+        every { glassTone } returns flowOf(com.nuvio.tv.domain.model.GlassTone.DARK)
         every { amoledMode } returns flowOf(false)
         every { amoledSurfacesMode } returns flowOf(false)
         every { settingsUiStyle } returns flowOf(SettingsUiStyle.CLASSIC)

@@ -10,6 +10,7 @@ import com.nuvio.tv.data.local.LayoutPreferenceDataStore
 import com.nuvio.tv.data.local.PlayerSettingsDataStore
 import com.nuvio.tv.data.local.SentrySettingsDataStore
 import coil3.SingletonImageLoader
+import com.nuvio.tv.ui.navigation.OpenOnPage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -30,6 +32,8 @@ data class AdvancedSettingsUiState(
     val rgb565Enabled: Boolean = true,
     val hardwareBitmapsEnabled: Boolean = false,
     val sentryEnabled: Boolean = true,
+    val openOn: OpenOnPage = OpenOnPage.HOME,
+    val openOnPages: List<OpenOnPage> = OpenOnPage.entries,
     val usenet: com.nuvio.tv.core.usenet.UsenetConfiguration = com.nuvio.tv.core.usenet.UsenetConfiguration()
 )
 
@@ -44,6 +48,7 @@ sealed class AdvancedSettingsEvent {
     data class SetRgb565Enabled(val enabled: Boolean) : AdvancedSettingsEvent()
     data class SetHardwareBitmapsEnabled(val enabled: Boolean) : AdvancedSettingsEvent()
     data class SetSentryEnabled(val enabled: Boolean) : AdvancedSettingsEvent()
+    data class SetOpenOn(val page: OpenOnPage) : AdvancedSettingsEvent()
 }
 
 @HiltViewModel
@@ -55,6 +60,7 @@ class AdvancedSettingsViewModel @Inject constructor(
     private val imagePerformancePreferences: ImagePerformancePreferences,
     private val appRestarter: AppRestarter,
     private val usenetSettings: com.nuvio.tv.core.usenet.UsenetSettings,
+    private val liveTvPreferences: com.nuvio.tv.livetv.data.LiveTvPreferences,
     @param:ApplicationContext private val appContext: Context
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AdvancedSettingsUiState())
@@ -103,6 +109,18 @@ class AdvancedSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             sentrySettingsDataStore.enabled.collectLatest { enabled ->
                 _uiState.update { it.copy(sentryEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            combine(
+                liveTvPreferences.settings,
+                layoutPreferenceDataStore.discoverLocation,
+                layoutPreferenceDataStore.hideCalendar
+            ) { settings, discoverLocation, hideCalendar ->
+                OpenOnPage.fromStored(settings.openOn) to OpenOnPage.available(discoverLocation, hideCalendar)
+            }.collectLatest { (page, pages) ->
+                // A page turned off since it was picked is not opened, so it is not shown as picked.
+                _uiState.update { it.copy(openOn = if (page in pages) page else OpenOnPage.HOME, openOnPages = pages) }
             }
         }
     }
@@ -155,6 +173,11 @@ class AdvancedSettingsViewModel @Inject constructor(
             is AdvancedSettingsEvent.SetSentryEnabled -> {
                 viewModelScope.launch {
                     sentrySettingsDataStore.setEnabled(event.enabled)
+                }
+            }
+            is AdvancedSettingsEvent.SetOpenOn -> {
+                viewModelScope.launch {
+                    liveTvPreferences.updateSettings { it.copy(openOn = event.page.name) }
                 }
             }
         }

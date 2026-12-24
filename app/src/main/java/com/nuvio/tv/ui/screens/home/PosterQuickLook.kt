@@ -78,8 +78,10 @@ import com.nuvio.tv.R
 import com.nuvio.tv.core.layout.RowSize
 import com.nuvio.tv.core.layout.RowSizes
 import com.nuvio.tv.domain.model.ContentType
+import com.nuvio.tv.domain.model.HomeRowDecoration
 import com.nuvio.tv.domain.model.HomeRowStyle
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.RankFormat
 import com.nuvio.tv.ui.components.glass.QuickRow
 import com.nuvio.tv.ui.components.glass.overlayGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -467,6 +469,36 @@ private fun RowSizeStepper(size: RowSize, color: Color, focused: Boolean) {
             RowSize.LARGE -> R.string.row_size_large
         }
     )
+    OptionStepper(
+        label = label,
+        atStart = size == StyleRowSizes.first(),
+        atEnd = size == StyleRowSizes.last(),
+        color = color,
+        focused = focused
+    )
+}
+
+/** "‹ Classic ›": how the ranking styles above it draw their numbers. */
+@Composable
+private fun RankFormatStepper(format: RankFormat, color: Color, focused: Boolean) {
+    OptionStepper(
+        label = stringResource(
+            when (format) {
+                RankFormat.CLASSIC -> R.string.rank_format_classic
+                RankFormat.WIDE -> R.string.rank_format_wide
+                RankFormat.OUTLINE -> R.string.rank_format_outline
+                RankFormat.CORNER -> R.string.rank_format_corner
+            }
+        ),
+        atStart = format == RankFormat.entries.first(),
+        atEnd = format == RankFormat.entries.last(),
+        color = color,
+        focused = focused
+    )
+}
+
+@Composable
+private fun OptionStepper(label: String, atStart: Boolean, atEnd: Boolean, color: Color, focused: Boolean) {
     val textAlpha = if (focused) 1f else 0.55f
     @Composable
     fun arrow(text: String, active: Boolean) = Text(
@@ -476,7 +508,7 @@ private fun RowSizeStepper(size: RowSize, color: Color, focused: Boolean) {
         maxLines = 1
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        arrow("‹", active = size != StyleRowSizes.first())
+        arrow("‹", active = !atStart)
         // A fixed width, so the arrows stay put while the name changes.
         Text(
             text = label,
@@ -486,12 +518,15 @@ private fun RowSizeStepper(size: RowSize, color: Color, focused: Boolean) {
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.width(58.dp)
         )
-        arrow("›", active = size != StyleRowSizes.last())
+        arrow("›", active = !atEnd)
     }
 }
 
 /** Left and right step through the sizes; neither moves focus. */
 private fun Modifier.stepRowSize(size: () -> RowSize, onSize: (RowSize) -> Unit): Modifier =
+    stepSideways { step -> StyleRowSizes.getOrNull(StyleRowSizes.indexOf(size()) + step)?.let(onSize) }
+
+private fun Modifier.stepSideways(onStep: (Int) -> Unit): Modifier =
     this.onPreviewKeyEvent { event ->
         val native = event.nativeKeyEvent
         val step = when (native.keyCode) {
@@ -500,7 +535,7 @@ private fun Modifier.stepRowSize(size: () -> RowSize, onSize: (RowSize) -> Unit)
             else -> return@onPreviewKeyEvent false
         }
         if (native.action == android.view.KeyEvent.ACTION_DOWN) {
-            StyleRowSizes.getOrNull(StyleRowSizes.indexOf(size()) + step)?.let(onSize)
+            onStep(step)
         }
         true
     }
@@ -521,14 +556,17 @@ fun RowStylePicker(
 ) {
     val anchor = remember { PosterAnchor.recent(maxAgeMs = 60_000L) }
     val accent = NuvioTheme.colors.Secondary
-    val currentIndex = RowStyleOptions.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    // The list names the ranking styles once; their number format has a row of its own.
+    val listed = current?.listed
+    var rankFormat by remember(sizeKey) { mutableStateOf(current?.rankFormat ?: RankFormat.CLASSIC) }
+    val currentIndex = RowStyleOptions.indexOfFirst { it.first == listed }.coerceAtLeast(0)
     val requesters = remember { List(RowStyleOptions.size) { FocusRequester() } }
     LaunchedEffect(Unit) { runCatching { requesters[currentIndex].requestFocus() } }
     val sizes = remember(sizeKey) {
         androidx.compose.runtime.mutableStateMapOf<HomeRowStyle, RowSize>().apply {
             RowStyleOptions.forEach { (style, _) ->
                 if (style != null && style.hasCardSize) {
-                    val size = if (style == current) RowSizes.of(sizeKey) else RowSizes.ofStyle(sizeKey, style.name)
+                    val size = if (style == listed) RowSizes.of(sizeKey) else RowSizes.ofStyle(sizeKey, style.name)
                     put(style, size.takeIf { it in StyleRowSizes } ?: RowSize.MEDIUM)
                 }
             }
@@ -563,7 +601,7 @@ fun RowStylePicker(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     RowStyleOptions.forEachIndexed { index, (style, label) ->
-                        val selected = style == current
+                        val selected = style == listed
                         // Null for the styles without a size to pick.
                         val size = style?.let { sizes[it] }
                         QuickRow(
@@ -571,12 +609,12 @@ fun RowStylePicker(
                             selected = selected,
                             onClick = {
                                 onSelect(
-                                    style,
+                                    style?.withRankFormat(rankFormat),
                                     when {
                                         size != null -> size
                                         // "Follow settings" and a titled strip start at the usual size.
                                         (style == null || style == HomeRowStyle.TITLED_STRIP) &&
-                                            style != current -> RowSize.MEDIUM
+                                            style != listed -> RowSize.MEDIUM
                                         else -> null
                                     }
                                 )
@@ -601,6 +639,34 @@ fun RowStylePicker(
                                 RowStyleGlyph(style, if (selected) NuvioTheme.colors.OnSecondary else Color.White.copy(alpha = 0.85f))
                             }
                         )
+                        if (style == HomeRowStyle.TOP10_LANDSCAPE) {
+                            // OK applies the format to the row's ranking style, or starts the portrait one.
+                            QuickRow(
+                                label = stringResource(R.string.rank_format_title),
+                                onClick = {
+                                    val ranking = listed?.takeIf { it.decoration == HomeRowDecoration.RANK }
+                                        ?: HomeRowStyle.TOP10_PORTRAIT
+                                    onSelect(ranking.withRankFormat(rankFormat), sizes[ranking])
+                                },
+                                accent = accent,
+                                trailing = { color, focused -> RankFormatStepper(rankFormat, color, focused) },
+                                modifier = Modifier
+                                    .heightIn(max = 36.dp)
+                                    .stepSideways { step ->
+                                        RankFormat.entries.getOrNull(rankFormat.ordinal + step)?.let { rankFormat = it }
+                                    },
+                                leading = {
+                                    Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "1",
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }

@@ -134,6 +134,8 @@ internal fun ModernHomeRowsList(
     focusedPosterBackdropTrailerMuted: Boolean,
     effectiveExpandEnabled: Boolean,
     effectiveAutoplayEnabled: Boolean,
+    /** Spotlight and expanding-poster rows play trailers in their cards. */
+    rowStyleTrailersEnabled: Boolean,
     trailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget,
     expandedCatalogFocusKey: State<String?>,
     expandedTrailerPreviewUrl: () -> String?,
@@ -557,11 +559,11 @@ internal fun ModernHomeRowsList(
                         showLabels = showLabels,
                         posterCardCornerRadius = posterCardCornerRadius,
                         focusedPosterBackdropTrailerMuted = focusedPosterBackdropTrailerMuted,
-                        // Expanding-poster rows always widen and play the trailer in the card. Spotlight
-                        // cards play it inside the card too; their "expanded" width is their own, so they
+                        // Expanding-poster rows always widen; their trailer plays in the card. Spotlight
+                        // cards play it inside the card too (both only with rowStyleTrailersEnabled); their "expanded" width is their own, so they
                         // do not grow.
                         effectiveExpandEnabled = effectiveExpandEnabled || isExpandRow || isSpotlightRow,
-                        effectiveAutoplayEnabled = effectiveAutoplayEnabled || isExpandRow || isSpotlightRow,
+                        effectiveAutoplayEnabled = if (isExpandRow || isSpotlightRow) rowStyleTrailersEnabled else effectiveAutoplayEnabled,
                         trailerPlaybackTarget = if (isExpandRow || isSpotlightRow) FocusedPosterTrailerPlaybackTarget.EXPANDED_CARD else trailerPlaybackTarget,
                         expandedCatalogFocusKey = expandedCatalogFocusKey,
                         expandedTrailerPreviewUrl = expandedTrailerPreviewUrl,

@@ -946,6 +946,7 @@
     <string name="iptv_settings_open_live_tv_on">"Open Live TV On"</string>
     <string name="iptv_settings_open_live_tv_on_summary">"Which group the channel list starts on when you open Live TV"</string>
     <string name="iptv_settings_open_the_app_on">"Open the App On"</string>
+    <string name="iptv_settings_open_the_app_on_summary">"The page you see when the app starts"</string>
     <string name="iptv_settings_opening_channel_surfing">"Opening &amp; Channel Surfing"</string>
     <string name="iptv_settings_opening_live_tv">"Opening Live TV"</string>
     <string name="iptv_settings_opening_live_tv_changing_channels_the_info_bar">"Opening Live TV, changing channels, the info bar"</string>
