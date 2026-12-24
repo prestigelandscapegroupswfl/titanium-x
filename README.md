@@ -99,7 +99,8 @@ Nuvio Alpha does not include a TMDB key. Without one, release dates, cast, some 
 If you already saved a key in the Nuvio mobile app, it syncs when you sign in with the same account.
 
 ## Known limitations
-- Account sign-in for Trakt, Simkl, MDBList and Premiumize is not set up in this build.
+- Sign-in for Trakt, Simkl and MDBList is not in the current APKs. It is planned for the next release. Trakt limits apps without production access to 16 users, so Trakt sign-in may be refused until that access is granted.
+- Premiumize sign-in is not set up in this build.
 - Trailers sometimes fail to load when YouTube blocks the connection.
 - The new features are most complete in English and Turkish. Other languages may show some English text.
 
@@ -113,6 +114,13 @@ cd NuvioAlpha
 
 You need a JDK and the Android SDK. Service settings such as the Nuvio account server are read from `local.properties` and are not included; see `local.example.properties`.
 
+## Privacy
+Nuvio Alpha has no server of its own and this build sends no analytics or crash reports.
+
+Once Trakt, Simkl and MDBList sign-in is available, when you sign in with a device code, the access token is stored on your device and is sent only to that service, to sync your watch history and library. It stays on your device until you sign out of that service in the app's settings, and signing out removes it. For Trakt and MDBList, signing out also asks the service to revoke the token. If the TV is offline at that moment, the token is still removed from the device but stays valid at Trakt for up to 7 days.
+
+To have the data a service holds about you deleted, use that service's own account settings. Each service's privacy policy applies to that data.
+
 ## Content
 Nuvio Alpha does not include or host any channels, movies or series. You add your own sources and are responsible for having the right to use them.
 
@@ -122,6 +130,10 @@ Nuvio Alpha is not affiliated with any streaming service or studio. Names, logos
 Thanks to [NuvioTV](https://github.com/NuvioMedia/NuvioTV) and its contributors, [NuvioPlusIPTV](https://github.com/homelessbrian/NuvioPlusIPTV) (live TV), [Nuvio One](https://github.com/zoga2o3-ops/Nuvio-One) (Xtream support) and [Nuvio Legacy](https://github.com/obadevyh/nuvio-native-legacy), whose features and design inspired many parts of the home screen, collections and player.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Nuvio Alpha uses Trakt but is not endorsed or certified by Trakt.
+
+Nuvio Alpha uses Simkl and MDBList but is not endorsed or certified by them.
 
 ## License
 
