@@ -1,0 +1,37 @@
+name: COLOSSUS direct download
+on:
+  push:
+    branches: [colossus-delivery]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish-test-download:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Colossus-Alpha-Phone
+          path: artifact
+          run-id: 51702438674
+          github-token: ${{ github.token }}
+      - name: Verify the COLOSSUS installer
+        run: |
+          mkdir -p dist
+          cp artifact/Colossus-Alpha-0.1.0-Phone-arm64.apk dist/COLOSSUS.apk
+          echo 'e8edc6ef3daba3c8ebc1f7e143046163264a6035207bf82bd6c9145f2c2c93f1  dist/COLOSSUS.apk' | sha256sum -c -
+          sha256sum dist/COLOSSUS.apk > dist/SHA256SUMS.txt
+      - name: Publish a direct test APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          COLOSSUS phone test, built from Nuvio Alpha with the animated rock logo and integrated Games.
+          Download COLOSSUS.apk below. It is approximately 102 MB and installs as com.colossus.tv.
+          This is a test build. Cloud sync is not configured and physical-device playback still requires testing.
+          Games use an installed RetroArch and its matching cores. Covers use Libretro without a scraper account.
+          This download preserves the original verified cloud-build test signature.
+          NOTES
+          gh release create colossus-phone-0.1.0 dist/COLOSSUS.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target f6bba951bef2e4cd482b0ec082f25cf3d8101fe6 --title "COLOSSUS phone test 0.1.0" --notes-file notes.md --prerelease --latest=false
