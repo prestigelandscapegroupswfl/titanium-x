@@ -135,12 +135,12 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "com.nuvio.tv"
+        applicationId = "com.colossus.tv"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1089
-        versionName = "1.2.0-beta.10.1"
+        versionCode = 1
+        versionName = "0.1.0-alpha"
         // Canlı TV (NuvioPlusIPTV'den): hızlı "baştan izle" başlangıcı; -PfastTsRewind=false kapatır.
         buildConfigField("boolean", "FAST_TS_REWIND",
             (providers.gradleProperty("fastTsRewind").orNull?.toBoolean() ?: true).toString())
@@ -181,8 +181,8 @@ android {
         buildConfigField("String", "SENTRY_DSN", buildConfigString(sentryDsn))
 
         // In-app updater (GitHub Releases)
-        buildConfigField("String", "GITHUB_OWNER", "\"se7enfloor\"")
-        buildConfigField("String", "GITHUB_REPO", "\"NuvioAlpha\"")
+        buildConfigField("String", "GITHUB_OWNER", "\"prestigelandscapegroupswfl\"")
+        buildConfigField("String", "GITHUB_REPO", "\"colossus\"")
     }
 
     flavorDimensions += "distribution"
@@ -190,7 +190,7 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "false")
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -227,7 +227,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("debug")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
 
@@ -382,7 +382,7 @@ androidComponents {
             // NuvioTV fork (kullanıcı kararı): hızlı test için debug derlemesi Alpha'nın üstüne kurulur, veriler kalır.
             // Aynı anahtarla imzalı; versionCode release ile aynı düzende (-PalphaBuild), yoksa install -r eski sürüm diye reddeder.
             // R8 yok: işlev denemesi içindir, hız ölçümü ve günlük kullanım için release kurulmalı.
-            variant.applicationId.set("com.nuvio.tv.alpha")
+            variant.applicationId.set("com.colossus.tv")
             val alphaBuild = (project.findProperty("alphaBuild") as String?)?.toIntOrNull() ?: 2
             variant.outputs.forEach { output ->
                 output.versionCode.set((android.defaultConfig.versionCode ?: 1) * 100 + alphaBuild)
@@ -393,7 +393,7 @@ androidComponents {
     }
     // "Nuvio Alpha": the fork's release installs next to the official app.
     onVariants(selector().withBuildType("release").withFlavor("distribution" to "full")) { variant ->
-        variant.applicationId.set("com.nuvio.tv.alpha")
+        variant.applicationId.set("com.colossus.tv")
         // Own version code so launchers refresh artwork and every Alpha build updates the last one.
         val alphaBuild = (project.findProperty("alphaBuild") as String?)?.toIntOrNull() ?: 2
         variant.outputs.forEach { output ->

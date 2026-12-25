@@ -60,9 +60,13 @@ object SupabaseModule {
         val userAgent = "NuvioTV/${BuildConfig.VERSION_NAME.ifBlank { "dev" }}"
         val rateLimitCoordinator = BackendRateLimitCoordinator()
         lateinit var client: SupabaseClient
+        // Keep local profiles, addons and Games usable without a cloud server.
+        // This reserved host is never contacted: defaultRequest blocks local-only clients.
+        val backendConfigured = serverConfiguration.isConfigured
+        val clientBackendUrl = serverConfiguration.backendUrl.takeIf { backendConfigured } ?: "https://colossus-local.invalid"
         client = createSupabaseClient(
-            supabaseUrl = serverConfiguration.backendUrl,
-            supabaseKey = serverConfiguration.publishableKey
+            supabaseUrl = clientBackendUrl,
+            supabaseKey = serverConfiguration.publishableKey.takeIf { backendConfigured } ?: "local-only-no-remote-access"
         ) {
             httpConfig {
                 install(BackendRateLimitPlugin) {
@@ -87,6 +91,11 @@ object SupabaseModule {
                         }
                     }
                 }
+                install(io.ktor.client.plugins.api.createClientPlugin("ColossusCloudGuard") {
+                    onRequest { _, _ ->
+                        check(backendConfigured) { "Cloud account sync is not configured for this COLOSSUS build" }
+                    }
+                })
                 defaultRequest {
                     headers.append(HttpHeaders.UserAgent, userAgent)
                 }
@@ -111,17 +120,18 @@ object SupabaseModule {
                 }
             }
             install(Auth) {
-                alwaysAutoRefresh = true
-                autoLoadFromStorage = true
+                alwaysAutoRefresh = backendConfigured
+                autoLoadFromStorage = backendConfigured
                 autoSaveToStorage = true
                 enableLifecycleCallbacks = false
             }
             install(Postgrest)
             install(Storage)
             install(Realtime) {
-                customUrl = realtimeUrl(serverConfiguration.backendUrl)
+                customUrl = realtimeUrl(clientBackendUrl)
                 reconnectDelay = 3.seconds
                 websocketFactory = RealtimeSocketFactory { url ->
+                    check(backendConfigured) { "Cloud account sync is not configured" }
                     KtorRealtimeWebsocketFactory(client.httpClient.httpClient).create(url)
                 }
             }

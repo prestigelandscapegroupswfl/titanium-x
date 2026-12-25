@@ -257,6 +257,10 @@ private fun PlaybackNavHost(
             )
         }
 
+        rootComposable(Screen.Games.route) {
+            com.nuvio.tv.ui.screens.games.GamesScreen()
+        }
+
         rootComposable(Screen.Home.route) {
             fun createContinueWatchingRoute(
                 item: ContinueWatchingItem,

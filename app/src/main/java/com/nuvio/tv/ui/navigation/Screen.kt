@@ -17,6 +17,7 @@ data class DetailEntryEpisodeFocus(val videoId: String, val season: Int, val epi
 
 sealed class Screen(val route: String) {
     data object Home : Screen("home")
+    data object Games : Screen("games")
     data object Detail : Screen("detail/{itemId}/{itemType}?addonBaseUrl={addonBaseUrl}&returnFocusSeason={returnFocusSeason}&returnFocusEpisode={returnFocusEpisode}&returnFocusAllowSeasonAdvance={returnFocusAllowSeasonAdvance}&returnToHomeOnBack={returnToHomeOnBack}&heroBackdropUrl={heroBackdropUrl}&playOnLoad={playOnLoad}&manualSelection={manualSelection}&entryVideoId={entryVideoId}&entrySeason={entrySeason}&entryEpisode={entryEpisode}") {
         private fun encode(value: String): String =
             URLEncoder.encode(value, "UTF-8").replace("+", "%20")

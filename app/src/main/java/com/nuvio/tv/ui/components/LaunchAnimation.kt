@@ -84,27 +84,16 @@ internal class LaunchAnimationState(@param:RawRes val resource: Int, @param:Draw
  */
 @Composable
 internal fun LaunchAnimation(state: LaunchAnimationState, fadingOut: Boolean, modifier: Modifier = Modifier) {
-    val appContext = LocalContext.current.applicationContext
-    val surfaceSupported by produceState<Boolean?>(null) {
-        value = withContext(Dispatchers.Default) { LaunchAnimationGpu.surfaceSupported(appContext) }
+    LaunchedEffect(state) {
+        delay(1900L)
+        state.playing = false
     }
-    when (surfaceSupported) {
-        true -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            SurfaceLaunchAnimation(state, fadingOut, modifier)
-        } else {
-            WindowLaunchAnimation(state, modifier)
-        }
-        false -> WindowLaunchAnimation(state, modifier)
-        null -> Box(
-            modifier = modifier.fillMaxSize().background(colorResource(R.color.splash_background)),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(state.icon),
-                contentDescription = stringResource(R.string.cd_nuvio_logo),
-                modifier = Modifier.size(IconSize)
-            )
-        }
+    Box(modifier = modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+        coil3.compose.AsyncImage(
+            model = R.drawable.colossus_animated,
+            contentDescription = "COLOSSUS animated rock titan",
+            modifier = Modifier.size(352.dp)
+        )
     }
 }
 

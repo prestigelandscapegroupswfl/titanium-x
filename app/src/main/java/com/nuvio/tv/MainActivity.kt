@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Explore
@@ -1403,6 +1404,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
+                            add(Screen.Games.route)
                             // Canlı TV (NuvioPlusIPTV): menünün sayfalarından biri; tam ekranda menü çekilir.
                             if (liveTvEnabled) add(Screen.LiveTv.route)
                             if (!hideCalendar) {
@@ -1465,6 +1467,7 @@ open class MainActivity : ComponentActivity(), com.nuvio.tv.remote.RemoteInputOw
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
+                            add(DrawerItem(route = Screen.Games.route, label = "Games", icon = Icons.Default.SportsEsports))
                             if (liveTvEnabled) {
                                 add(
                                     DrawerItem(

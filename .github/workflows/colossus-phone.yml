@@ -1,5 +1,7 @@
 name: COLOSSUS phone APK
 on:
+  push:
+    branches: [colossus-alpha]
   workflow_dispatch:
 permissions:
   contents: read

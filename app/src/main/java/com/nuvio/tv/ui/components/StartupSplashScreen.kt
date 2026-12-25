@@ -105,10 +105,10 @@ fun StartupSplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            BrandWordmark(
-                modifier = Modifier.height(48.dp * brandWordmarkScale()),
-                contentDescription = stringResource(R.string.cd_nuvio_logo),
-                drawableOverride = brandWordmarkRes
+            coil3.compose.AsyncImage(
+                model = R.drawable.colossus_animated,
+                contentDescription = "COLOSSUS animated rock titan",
+                modifier = Modifier.size(260.dp)
             )
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxl))
             LoadingIndicator(modifier = Modifier.size(NuvioTheme.spacing.xxxl))

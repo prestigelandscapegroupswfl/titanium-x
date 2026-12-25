@@ -99,6 +99,23 @@ fun AuthQrSignInScreen(
     onContinue: (() -> Unit)? = null,
     viewModel: AccountViewModel = hiltViewModel()
 ) {
+    val colossusContext = LocalContext.current
+    val colossusCloudConfigured = remember {
+        com.nuvio.tv.data.local.ServerConfigurationStore(colossusContext).loadActive().isConfigured
+    }
+    if (!colossusCloudConfigured) {
+        Column(
+            modifier = Modifier.fillMaxSize().background(NuvioTheme.colors.Background).padding(32.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("COLOSSUS", color = NuvioTheme.colors.TextPrimary)
+            Text("Cloud account sync is not configured in this build. You can continue with local profiles, addons, Live TV setup and Games.", color = NuvioTheme.colors.TextSecondary)
+            androidx.compose.material3.Button(onClick = { if (onContinue != null) onContinue() else onBackPress() }) {
+                androidx.compose.material3.Text(if (onContinue != null) "Continue on this device" else "Back")
+            }
+        }
+        return
+    }
     val uiState by viewModel.uiState.collectAsState()
     val fullAccount = uiState.authState as? AuthState.FullAccount
     val isSignedIn = fullAccount != null

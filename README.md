@@ -1,3 +1,13 @@
+# COLOSSUS
+
+Native Android fork of **Nuvio Alpha**, with COLOSSUS branding and an integrated Games destination. See [COLOSSUS.md](COLOSSUS.md) for scope, configuration, build instructions and verified versus unverified behavior.
+
+This is the full upstream application with modifications, not the standalone Games Test app. Cloud account services require configuration; the local build labels that limitation explicitly. Add your own authorized media sources and game files.
+
+---
+
+## Upstream Alpha documentation and credits
+
 # Nuvio Alpha
 
 > [!IMPORTANT]

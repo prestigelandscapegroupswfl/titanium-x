@@ -11,9 +11,6 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
-}
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
@@ -23,7 +20,16 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "My Application"
+rootProject.name = "Colossus"
 include(":app")
 include(":baselineprofile")
-include(":ffmpeg-decoder-downmix")
+// The prebuilt decoder is the default; avoid provisioning an unused native toolchain.
+val localBuildProperties = java.util.Properties().apply {
+    file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val buildLocalFfmpeg = providers.gradleProperty("useLocalFfmpegDecoder").orNull
+    ?: System.getenv("USE_LOCAL_FFMPEG_DECODER")
+    ?: localBuildProperties.getProperty("USE_LOCAL_FFMPEG_DECODER", "false")
+if (buildLocalFfmpeg.lowercase() in setOf("true", "1", "yes")) {
+    include(":ffmpeg-decoder-downmix")
+}
